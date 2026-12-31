@@ -2,6 +2,7 @@
 #include "linalg.hpp"
 #include "cpu_detail.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>

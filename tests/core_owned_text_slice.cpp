@@ -8,7 +8,7 @@
 #ifdef CX_CORE_MODULE_SIDE
 import cx.core;
 #else
-#include <cx/core.hpp>
+#include <cx/core/owned_text_slice.hpp>
 #endif
 
 template<class T> concept BorrowUtf8 = requires(T&& value) { static_cast<T&&>(value).utf8(); };

@@ -36,6 +36,6 @@ sources = ["support/cx/gpui.cppm", "support/cx/gpui/image_decode.cpp", "support/
 link = ["-luser32", "-lgdi32", "-ld2d1", "-ldwrite", "-lole32", "-loleaut32", "-loleacc", "-luuid", "-limm32", "-lcomdlg32"]
 
 [native.target.linux-x64]
-link = ["-lX11"]
+link = ["-lX11", "-lm"]
 
 

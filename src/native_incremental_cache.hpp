@@ -53,8 +53,11 @@ inline bool native_incremental_path_text(const Json& value) {
 // The actual cache identity is the consumed bytes and physical file
 // identity, not path timestamps. Capture through a pinned Linux fd;
 // timestamps only detect mutation during this one observation.
-inline std::optional<Json> native_incremental_content(const Path& file) {
-#ifdef _WIN32
+inline std::optional<Json> native_incremental_content(const Path& file,string* sidecar=nullptr) {
+    if(sidecar)sidecar->clear();
+#if !defined(__linux__)
+    // The pinned /proc/self/fd reader and its stat fields are Linux-only.
+    // Other hosts can still inspect the dependency report without reuse.
     (void)file;return {};
 #else
     try {
@@ -67,7 +70,22 @@ inline std::optional<Json> native_incremental_content(const Path& file) {
         if(::fstat(handle.fd,&before)!=0 || !S_ISREG(before.st_mode) || before.st_size<0 ||
            static_cast<uint64_t>(before.st_size)>native_dag_object_limit)return {};
         const auto extent=static_cast<uint64_t>(before.st_size);
-        const auto digest=bounded_file_hash(Path("/proc/self/fd")/std::to_string(handle.fd),extent);
+        string digest,bytes;
+        if(sidecar) {
+            // The parser and digest see the same pinned bytes. Never pass a
+            // partial buffer to the caller, even if the named file changes.
+            if(!extent||extent>8u*1024*1024)return {};
+            bytes.resize(static_cast<std::size_t>(extent));
+            std::size_t offset=0;
+            while(offset<bytes.size()) {
+                const auto n=::read(handle.fd,bytes.data()+offset,bytes.size()-offset);
+                if(n<=0)return {};
+                offset+=static_cast<std::size_t>(n);
+            }
+            char extra=0;
+            if(::read(handle.fd,&extra,1)!=0)return {};
+            digest=hash(bytes);
+        } else digest=bounded_file_hash(Path("/proc/self/fd")/std::to_string(handle.fd),extent);
         if(::fstat(handle.fd,&after)!=0||::lstat(file.c_str(),&named)!=0||!S_ISREG(named.st_mode)||
            before.st_dev!=after.st_dev||before.st_ino!=after.st_ino||before.st_size!=after.st_size||
            before.st_mtim.tv_sec!=after.st_mtim.tv_sec||before.st_mtim.tv_nsec!=after.st_mtim.tv_nsec||
@@ -76,8 +94,10 @@ inline std::optional<Json> native_incremental_content(const Path& file) {
            after.st_mtim.tv_sec!=named.st_mtim.tv_sec||after.st_mtim.tv_nsec!=named.st_mtim.tv_nsec||
            after.st_ctim.tv_sec!=named.st_ctim.tv_sec||after.st_ctim.tv_nsec!=named.st_ctim.tv_nsec||
            fs::weakly_canonical(file,error)!=file.lexically_normal()||error)return {};
-        return Json{{"path",u8(file)},{"device",uint64_t(before.st_dev)},
-                    {"inode",uint64_t(before.st_ino)},{"bytes",extent},{"digest",digest}};
+        Json identity={{"path",u8(file)},{"device",uint64_t(before.st_dev)},
+                       {"inode",uint64_t(before.st_ino)},{"bytes",extent},{"digest",digest}};
+        if(sidecar)*sidecar=std::move(bytes);
+        return identity;
     }catch(const std::exception&){return {};}
 #endif
 }
@@ -93,15 +113,130 @@ struct NativeIncrementalDeps {
     Strings absent_paths;
     bool cacheable=false;
 };
+
+// A warm production graph can contain hundreds of MiB of repeated lookup
+// rows. Accept only the exact ordinary Linux writer form here. Other JSON
+// (including escaped paths, embeds and repeated inputs) uses the full parser.
+// As with that parser, a hit still requires observing every live file, lookup
+// miss and output and validating the action, object and publication bindings.
+namespace native_dependency_detail {
+// All views are scoped to the pinned report buffer in match(). Only the
+// object binding and observations of distinct paths survive the call.
+struct Input {
+    std::string_view name,digest;
+    uint64_t device,inode,bytes;
+};
+struct Projection {
+    Json report;
+    std::vector<Input> inputs;
+    std::vector<std::string_view> absent;
+};
+class Reader {
+    std::string_view remaining;
+    std::size_t path_bytes=0;
+    bool take(std::string_view piece) {
+        if(!remaining.starts_with(piece))return false;
+        remaining.remove_prefix(piece.size());
+        return true;
+    }
+    bool number(std::uint64_t& out) {
+        if(remaining.empty()||remaining.front()<'0'||remaining.front()>'9')return false;
+        out=0;
+        if(take("0"))return true; // the caller must consume a delimiter next
+        while(!remaining.empty()) {
+            const auto c=remaining.front();
+            if(c<'0'||c>'9')break;
+            const auto digit=static_cast<unsigned>(c-'0');
+            if(out>(UINT64_MAX-digit)/10)return false;
+            out=10*out+digit;
+            remaining.remove_prefix(1);
+        }
+        return true;
+    }
+    bool absolute(std::string_view& name) {
+        if(!take("\"")||remaining.empty()||remaining.front()!='/')return false;
+        const auto end=remaining.find('"');
+        if(end>4096)return false;
+        name=remaining.substr(0,end);
+        for(unsigned char c:name)if(c<' '||c>126||c=='\\')return false;
+        remaining.remove_prefix(end+1);
+        return true;
+    }
+    bool lookup(std::string_view& name) {
+        if(!take("{\"path\":")||!absolute(name))return false;
+        path_bytes+=name.size();
+        return path_bytes<=1024*1024;
+    }
+public:
+    explicit Reader(std::string_view data):remaining(data){}
+    std::optional<Projection> read(const string& source,int edition) {
+        Projection result;
+        std::string_view file,object;
+        uint64_t version=0,extent=0,attempts=0,total=0,identities=0;
+        if(remaining.size()>8u*1024*1024 || edition<0 ||
+           !take("{\"schema\":\"cxc.native-tu-dependencies.v1\",\"scope\":\"native-tu-dependencies-v1\","
+                 "\"accepted\":true,\"target\":\"linux-x64\",\"cxxEdition\":")||
+           !number(version)||version!=static_cast<uint64_t>(edition)||
+           !take(",\"source\":")||!absolute(file)||file!=source||
+           !take(",\"object\":")||!absolute(object)||!take(",\"objectBytes\":")||
+           !number(extent)||!extent||extent>native_dag_object_limit||
+           !take(",\"safety\":\"ordinary-native\",\"complete\":true,\"cacheable\":true,"
+                 "\"volatileTime\":false,\"resourceEmbed\":false,\"probeAttempts\":")||
+           !number(attempts)||attempts>65536||
+           !take(",\"inputBytes\":")||!number(total)||total>native_incremental_dependency_bytes||
+           !take(",\"inputIdentities\":")||!number(identities)||identities>native_incremental_path_limit||
+           !take(",\"inputs\":["))return {};
+        std::set<std::string_view> inputs;
+        result.inputs.reserve(static_cast<std::size_t>(identities));
+        bool source_seen=false;
+        do {
+            std::string_view name;
+            uint64_t device=0,inode=0,size=0;
+            if(inputs.size()>=identities||!lookup(name)||!inputs.insert(name).second||
+               !take(",\"device\":")||!number(device)||!take(",\"inode\":")||!number(inode)||
+               !take(",\"bytes\":")||!number(size)||size>total||
+               !take(",\"sha256\":\"")||remaining.size()<66)return {};
+            const auto digest=remaining.substr(0,64);
+            remaining.remove_prefix(64);
+            if(!native_incremental_digest(digest)||!take("\"}"))return {};
+            total-=size;
+            if(name==file)source_seen=true;
+            result.inputs.push_back({name,digest,device,inode,size});
+        }while(take(","));
+        if(!source_seen||inputs.size()!=identities||total||!take("],\"includeProbes\":["))return {};
+        std::set<std::string_view> seen;
+        if(!take("]")) {
+            do {
+                std::string_view name;
+                if(seen.size()>=native_incremental_path_limit||seen.size()>=attempts||
+                   !lookup(name)||!seen.insert(name).second||!take(",\"opened\":"))return {};
+                if(inputs.contains(name)) {
+                    if(!take("true}"))return {};
+                } else {
+                    if(!take("false}"))return {};
+                    result.absent.push_back(name);
+                }
+            }while(take(","));
+            if(!take("]"))return {};
+        }
+        if(!take("}")||(!remaining.empty()&&remaining!="\n"))return {};
+        // Only the compact cache consumes this projection. Fresh compilation
+        // and external report users continue to receive the full document.
+        result.report={{"object",string(object)},{"objectBytes",extent},{"safety","ordinary-native"}};
+        return result;
+    }
+};
+} // namespace native_dependency_detail
+
 // Normalize real producer observations only. Valid incomplete / volatile
 // evidence can be exposed to the caller but can never create a cache hit.
 inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
-        const Json& facts,const Path& source,int edition) {
+        Json facts,const Path& source,int edition) {
     try {
         if(!facts.is_object()||facts.at("schema")!="cxc.native-tu-dependencies.v1"||
            facts.at("scope")!="native-tu-dependencies-v1"||facts.at("accepted")!=true||
            facts.at("target")!="linux-x64"||facts.at("source")!=u8(source)||
-           facts.at("cxxEdition")!=edition||
+           !facts.at("cxxEdition").is_number_integer()||facts.at("cxxEdition")!=edition||
            !native_incremental_path_text(facts.at("object"))||
            !facts.at("objectBytes").is_number_unsigned()||facts.at("objectBytes")==0||
            facts.at("objectBytes").get<uint64_t>()>native_dag_object_limit||
@@ -114,11 +249,10 @@ inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
         const auto& probes=facts.at("includeProbes");
         if(inputs.size()>native_incremental_path_limit||probes.size()>native_incremental_path_limit)return {};
         NativeIncrementalDeps result;
-        result.report=facts;
         result.cacheable=facts.at("cacheable")==true;
         const bool complete=facts.at("complete")==true;
         if(result.cacheable&&(!complete||facts.at("volatileTime")==true))return {};
-        std::map<string,Json> consumed;
+        std::map<string,std::size_t> consumed;
         std::size_t text_bytes=0;
         uint64_t raw_bytes=0;
         bool source_seen=false;
@@ -134,9 +268,9 @@ inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
             raw_bytes+=extent;
             Json identity={{"path",name},{"device",row.at("device")},{"inode",row.at("inode")},
                            {"bytes",extent},{"digest",row.at("sha256")}};
-            auto inserted=consumed.emplace(name,identity);
+            auto inserted=consumed.emplace(name,result.observed_inputs.size());
             if(!inserted.second) {
-                if(inserted.first->second!=identity && result.cacheable)return {};
+                if(result.cacheable && result.observed_inputs.at(inserted.first->second)!=identity)return {};
             } else result.observed_inputs.push_back(std::move(identity));
             if(name==u8(source))source_seen=true;
         }
@@ -171,14 +305,16 @@ inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
         } else if(facts.at("resourceEmbed")==false && facts.contains("resourceInputs"))return {};
         if(result.cacheable&&(!source_seen||facts.at("probeAttempts").get<uint64_t>()>65536||
            facts.at("probeAttempts").get<uint64_t>()<probes.size()))return {};
+        result.report=std::move(facts);
         return result;
     }catch(const Json::exception&){return {};}
     catch(const std::exception&){return {};}
 }
 inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
         std::string_view bytes,const Path& source,int edition) {
-    const auto facts=native_incremental_json(bytes,8u*1024*1024);
-    return facts?native_tu_dependency_report(*facts,source,edition):std::nullopt;
+    auto facts=native_incremental_json(bytes,8u*1024*1024);
+    if(!facts)return {};
+    return native_tu_dependency_report(std::move(*facts),source,edition);
 }
 inline std::optional<NativeIncrementalDeps> native_tu_dependency_report(
         const string& bytes,const Path& source,int edition) {
@@ -210,7 +346,7 @@ class NativeIncrementalCache {
     struct Counters {
         std::atomic<uint64_t> matchRequests{0},matchHits{0},inputReadAttempts{0},inputReadBytes{0},
             absentProbes{0},outputReadAttempts{0},outputReadBytes{0},dependencyProofReads{0},
-            dependencyProofBytes{0},recordRequests{0},recordsStored{0},commitRequests{0},
+            dependencyProofBytes{0},projectedProofs{0},recordRequests{0},recordsStored{0},commitRequests{0},
             receiptWrites{0},unchangedReceipts{0};
     };
     mutable Counters work_;
@@ -218,8 +354,17 @@ class NativeIncrementalCache {
     // Keep one content observation per spelling for this invocation only.
     // Each consistency barrier below rereads the live filesystem.
     mutable std::mutex observations_mutex_;
-    mutable std::map<string,Json> observations_;
-    mutable std::set<string> missing_;
+    struct PathOrder {
+        using is_transparent=void;
+        bool operator()(std::string_view a,std::string_view b)const {return a<b;}
+    };
+    struct Observation {
+        // An empty digest denotes an absent probe. A present empty file
+        // has the full 64-character digest of its empty contents.
+        string digest;
+        uint64_t device=0,inode=0,bytes=0;
+    };
+    mutable std::map<string,Observation,PathOrder> observations_;
     static bool compact(const Json& action) {
         return action.is_object() && action.value("evidence",string{})=="native-sidecar-v1";
     }
@@ -374,8 +519,9 @@ public:
     // published generation. Resolve precisely that one rename. The original
     // device, inode, size and content must still agree, and module verification
     // additionally binds the name and semantic interface to the selected BMI.
-    bool observed_file(const Json& expected)const {
-        const Path raw=path(expected.at("path").get<string>());
+private:
+    bool observed_file(const string& name,const Observation& expected)const {
+        const Path raw=path(name);
         Path file=raw;
         const auto owner=raw.parent_path();
         const auto generation=owner.filename().string();
@@ -389,9 +535,44 @@ public:
         auto actual=native_incremental_content(file);
         if(!actual)return false;
         count(work_.inputReadBytes,actual->at("bytes").get<uint64_t>());
-        actual->at("path")=u8(raw);
-        return *actual==expected;
+        return actual->at("device").get<uint64_t>()==expected.device &&
+               actual->at("inode").get<uint64_t>()==expected.inode &&
+               actual->at("bytes").get<uint64_t>()==expected.bytes &&
+               actual->at("digest").get_ref<const string&>()==expected.digest && u8(raw)==name;
     }
+    bool observe_input(const native_dependency_detail::Input& row)const {
+        const auto prior=observations_.find(row.name);
+        if(prior!=observations_.end()) {
+            const auto& old=prior->second;
+            return old.device==row.device && old.inode==row.inode &&
+                   old.bytes==row.bytes && old.digest==row.digest;
+        }
+        string name(row.name);
+        Observation value{string(row.digest),row.device,row.inode,row.bytes};
+        if(!observed_file(name,value))return false;
+        observations_.emplace(std::move(name),std::move(value));
+        return true;
+    }
+    bool observe_absent(std::string_view candidate)const {
+        const auto prior=observations_.find(candidate);
+        if(prior!=observations_.end())return prior->second.digest.empty();
+        string name(candidate);
+        const auto file=path(name);
+        if(!allowed_input(file))return false;
+        count(work_.absentProbes);
+        if(!native_dag_absent(file))return false;
+        observations_.emplace(std::move(name),Observation{});
+        return true;
+    }
+    bool observe_projection(const native_dependency_detail::Projection& deps)const {
+        // Reader has already checked all lengths, digest shapes, membership,
+        // accounting and syntax before any row can enter the invocation map.
+        std::scoped_lock lock(observations_mutex_);
+        for(const auto& row:deps.inputs)if(!observe_input(row))return false;
+        for(const auto& name:deps.absent)if(!observe_absent(name))return false;
+        return true;
+    }
+public:
     bool observe(const NativeIncrementalDeps& deps)const {
         const auto& inputs=deps.observed_inputs;
         if(!inputs.is_array() || inputs.empty() || inputs.size()>native_incremental_path_limit ||
@@ -401,34 +582,22 @@ public:
         // from that receipt. Only verified current observations are memoized.
         for(const auto& row:inputs) {
             if(!native_incremental_input_identity(row))return false;
-            const auto& name=row.at("path").get_ref<const string&>();
-            if(missing_.contains(name))return false;
-            const auto prior=observations_.find(name);
-            if(prior!=observations_.end()) {
-                if(prior->second!=row)return false;
-                continue;
-            }
-            if(!observed_file(row))return false;
-            observations_.emplace(name,row);
+            if(!observe_input({row.at("path").get_ref<const string&>(),row.at("digest").get_ref<const string&>(),
+                               row.at("device").get<uint64_t>(),row.at("inode").get<uint64_t>(),
+                               row.at("bytes").get<uint64_t>()}))return false;
         }
-        for(const auto& name:deps.absent_paths) {
-            if(missing_.contains(name))continue;
-            if(observations_.contains(name) || !allowed_input(path(name)))return false;
-            count(work_.absentProbes);
-            if(!native_dag_absent(path(name)))return false;
-            missing_.insert(name);
-        }
+        for(const auto& name:deps.absent_paths)if(!observe_absent(name))return false;
         return true;
     }
     void require_observations()const {
         std::scoped_lock lock(observations_mutex_);
-        for(const auto& [name,row]:observations_)
-            if(!observed_file(row))
+        for(const auto& [name,row]:observations_) {
+            if(row.digest.empty()) {
+                count(work_.absentProbes);
+                if(!allowed_input(path(name))||!native_dag_absent(path(name)))
+                    fail("incremental","Native include search result changed during build: "+name);
+            } else if(!observed_file(name,row))
                 fail("incremental","Native source or include changed during build: "+name);
-        for(const auto& name:missing_) {
-            count(work_.absentProbes);
-            if(!allowed_input(path(name))||!native_dag_absent(path(name)))
-                fail("incremental","Native include search result changed during build: "+name);
         }
     }
     static bool bound_sidecars(const Json& proof,const Json& identities) {
@@ -437,9 +606,33 @@ public:
            proof.contains("dependencyFacts") || proof.at("objectBytes")!=identities.at("object").at("bytes") ||
            proof.at("objectSha256")!=identities.at("object").at("digest") ||
            proof.at("dependencySha256")!=identities.at("dependencies").at("digest") ||
-           proof.at("diagnosticSha256")!=identities.at("diagnostics").at("digest"))return false;
+           proof.at("diagnosticSha256")!=identities.at("diagnostics").at("digest") ||
+           proof.contains("impactSha256")!=identities.contains("impact") ||
+           (identities.contains("impact")&&proof.at("impactSha256")!=identities.at("impact").at("digest")))
+            return false;
         return true;
     }
+    // Read historical observations only for explanations. A source edit
+    // invalidates object reuse but does not make its old interface unreadable.
+    // This path never populates the observations used to admit a cache hit.
+    std::optional<string> previous_impact(const string& id,const Json& action)const {
+        if(!prior_.contains(id)||!compact(action))return {};
+        try {
+            const auto& entry=prior_.at(id);
+            const auto& outputs=entry.at("outputs");
+            if(entry.at("action")!=action || !bound_sidecars(entry.at("proof"),outputs) ||
+               !outputs.contains("impact") || !native_incremental_input_identity(outputs.at("impact")))return {};
+            const auto file=path(outputs.at("impact").at("path").get<string>());
+            auto expected=path(outputs.at("object").at("path").get<string>());
+            expected.replace_extension(".impact.json");
+            if(file!=expected||!allowed_output(file))return {};
+            auto data=bytes(file);
+            if(!data || data->size()!=outputs.at("impact").at("bytes") ||
+               hash(*data)!=outputs.at("impact").at("digest").get<string>())return {};
+            return data;
+        }catch(const std::exception&){return {};}
+    }
+
     // During module preflight the selected imports are not known yet. All
     // ordinary action arguments and the producer evidence are still checked.
     // An actual TU hit additionally compares the current direct imports.
@@ -472,24 +665,35 @@ public:
             } else if(!proof_inputs(entry.at("proof"),action,entry.at("inputs"),absent_paths)||
                       !inputs_current(entry.at("inputs"),absent_paths))return {};
             NativeIncrementalHit hit;
+            string dependency_data;
             for(const auto& [role,identity]:entry.at("outputs").items()) {
                 if(!native_incremental_input_identity(identity))return {};
                 const auto file=path(identity.at("path").get<string>());
                 if(!allowed_output(file)||!physical_role(role,file))return {};
                 count(work_.outputReadAttempts);
-                const auto actual=native_incremental_content(file);
+                const auto actual=native_incremental_content(file,sidecar&&role=="dependencies"?&dependency_data:nullptr);
                 if(actual)count(work_.outputReadBytes,actual->at("bytes").get<uint64_t>());
                 if(!actual||*actual!=identity)return {};
                 hit.outputs.emplace(role,file);
             }
             if(sidecar) {
                 count(work_.dependencyProofReads);
-                const auto data=bytes(hit.outputs.at("dependencies"));
-                if(!data || hash(*data)!=entry.at("proof").at("dependencySha256").get_ref<const string&>())return {};
-                count(work_.dependencyProofBytes,data->size());
-                hit.verified=native_tu_dependency_report(*data,path(action.at("source").get<string>()),
-                                                        action.at("edition").get<int>());
-                if(!hit.verified || !hit.verified->cacheable || !observe(*hit.verified))return {};
+                // bound_sidecars already tied the expected physical identity
+                // above to dependencySha256. Parsing performs no second open.
+                if(dependency_data.empty())return {};
+                count(work_.dependencyProofBytes,dependency_data.size());
+                const auto& source=action.at("source").get_ref<const string&>();
+                const auto edition=action.at("edition").get<int>();
+                if(auto projection=native_dependency_detail::Reader(dependency_data).read(source,edition)) {
+                    count(work_.projectedProofs);
+                    if(!observe_projection(*projection))return {};
+                    hit.verified.emplace();
+                    hit.verified->report=std::move(projection->report);
+                    hit.verified->cacheable=true;
+                } else {
+                    hit.verified=native_tu_dependency_report(dependency_data,path(source),edition);
+                    if(!hit.verified || !hit.verified->cacheable || !observe(*hit.verified))return {};
+                }
                 const auto& object=hit.outputs.at("object");
                 const auto staged=artifact_parent_/(".pending-"+object.parent_path().filename().string())/object.filename();
                 const auto raw=path(hit.verified->report.at("object").get<string>());
@@ -546,7 +750,8 @@ public:
                 {"inputReadAttempts",read(work_.inputReadAttempts)},{"inputReadBytes",read(work_.inputReadBytes)},
                 {"absentProbes",read(work_.absentProbes)},{"outputReadAttempts",read(work_.outputReadAttempts)},
                 {"outputReadBytes",read(work_.outputReadBytes)},{"dependencyProofReads",read(work_.dependencyProofReads)},
-                {"dependencyProofBytes",read(work_.dependencyProofBytes)},{"recordRequests",read(work_.recordRequests)},
+                {"dependencyProofBytes",read(work_.dependencyProofBytes)},{"projectedProofs",read(work_.projectedProofs)},
+                {"recordRequests",read(work_.recordRequests)},
                 {"recordsStored",read(work_.recordsStored)},{"commitRequests",read(work_.commitRequests)},
                 {"receiptWrites",read(work_.receiptWrites)},{"unchangedReceipts",read(work_.unchangedReceipts)}};
     }

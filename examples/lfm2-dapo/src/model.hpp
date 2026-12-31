@@ -55,10 +55,6 @@ inline std::uint64_t length(std::ifstream &stream) {
     stream.seekg(0);
     return n;
 }
-inline void read_exact(std::ifstream &input, void *to, std::size_t n) {
-    require(bool(input.read(static_cast<char *>(to), std::streamsize(n))),
-            "unexpected end of binary input");
-}
 inline void write_exact(std::ofstream &output, const void *data, std::size_t n) {
     require(bool(output.write(static_cast<const char *>(data), std::streamsize(n))),
             "failed writing binary data");

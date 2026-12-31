@@ -23,4 +23,4 @@ sources = ["support/cx/model.capnp.rpc.cppm", "support/cx/model/capnp_local_rpc.
 "support/cx/model.capnp.rpc.cppm" = "PUBLIC"
 
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]

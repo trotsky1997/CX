@@ -192,6 +192,22 @@ struct Suite {
     Counts counts;
 };
 
+// Registry::add always assigns an ID. Caller-built reports can instead
+// supply just suite and name. Keep their dotted label when unambiguous.
+std::string registration_label(const TestInfo& info) {
+    if (!info.id.empty() || info.suite.empty() || info.name.empty()) return {};
+    auto label = info.suite + "." + info.name;
+    // Reserve '#' for the canonical registration ordinals.
+    if (label.find('#') != std::string::npos) return {};
+    return label;
+}
+
+std::string xml_key(std::string_view label) {
+    std::string key;
+    escape(key, label);
+    return key;
+}
+
 void run_failure(std::string& out, std::string_view name, std::string_view message,
                  const RegistrationIssue* registration = nullptr) {
     out += "    <testcase";
@@ -248,9 +264,17 @@ std::string detail::format_junit_report_named(const RunResult& result,const std:
         out += "  <testsuite name=\"cx::test\"";
         counts(out, Counts{run_errors, run_errors, 0, 0});
         out += ">\n";
+        std::map<std::string,std::size_t> label_counts;
+        for (const auto& issue : result.registration_issues) {
+            const auto label = registration_label(issue.info);
+            if (!label.empty()) ++label_counts[xml_key(label)];
+        }
         std::map<std::string,std::size_t> registration_cases;
         for (const auto& issue : result.registration_issues) {
-            run_failure(out, detail::registration_case_name(issue,registration_cases),
+            auto label = registration_label(issue.info);
+            if (label.empty() || label_counts.at(xml_key(label)) != 1)
+                label = detail::registration_case_name(issue, registration_cases);
+            run_failure(out, label,
                         issue.message.empty() ? "Registration failed" : issue.message,&issue);
         }
         if (run_error) run_failure(out, "run", result.error);

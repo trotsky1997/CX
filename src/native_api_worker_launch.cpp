@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "native_api_worker_launch.hpp"
+#include "worker_deadline.hpp"
 #include <cx/api/cooperative_worker_group.hpp>
 #include <cx/api/worker_http_proxy.hpp>
 #include <limits>
@@ -76,7 +77,11 @@ std::expected<NativeWorkerLaunchResult, std::string> launch_native_worker_group(
         proxy_bound = *bound;
         proxy_listener.emplace(std::move(*listener));
     }
-    const auto start = steady_clock::now();
+    services::SystemClock clock;
+    const auto start = clock.monotonic_now();
+    if (!start) return std::unexpected(start.error().message);
+    // Only the monitor writes this value. The owner reads it after join.
+    std::optional<services::ClockError> monitor_error;
     std::atomic<bool> deadline_reached = false;
     std::jthread monitor([&](std::stop_token done) {
         while (!done.stop_requested()) {
@@ -84,8 +89,13 @@ std::expected<NativeWorkerLaunchResult, std::string> launch_native_worker_group(
                 stopping.request_stop();
                 return;
             }
-            if (run_budget > milliseconds::zero() &&
-                duration_cast<milliseconds>(steady_clock::now() - start) >= run_budget) {
+            auto expired = worker_deadline_reached(clock, *start, run_budget);
+            if (!expired) {
+                monitor_error.emplace(std::move(expired.error()));
+                stopping.request_stop();
+                return;
+            }
+            if (*expired) {
                 deadline_reached.store(true, std::memory_order_relaxed);
                 stopping.request_stop();
                 return;
@@ -123,6 +133,7 @@ std::expected<NativeWorkerLaunchResult, std::string> launch_native_worker_group(
     if (proxy_thread.joinable()) proxy_thread.join();
     monitor.request_stop();
     monitor.join();
+    if (monitor_error) return std::unexpected(monitor_error->message);
     if (!group) return std::unexpected(group.error().detail);
     NativeWorkerLaunchResult result;
     result.report = {{"ready", group->ready_indices}, {"endpoints", Json::array()},

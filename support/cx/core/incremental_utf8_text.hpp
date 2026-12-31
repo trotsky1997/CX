@@ -3,6 +3,7 @@
 #include "owned_text.hpp"
 #include <array>
 #include <limits>
+#include <optional>
 namespace cx {
 enum class Utf8StreamErrorCode { invalid_sequence,truncated,output_limit,closed };
 struct Utf8StreamError { Utf8StreamErrorCode code;std::size_t offset; };

@@ -19,7 +19,7 @@ output = "cx-api-test-example"
 sources = ["examples/cx-api-tests/units.cpp"]
 
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [native.test-runner]

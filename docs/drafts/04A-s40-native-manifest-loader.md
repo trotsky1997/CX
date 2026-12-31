@@ -84,7 +84,7 @@ keys across files, symlink leaves, a linked parent, directories in place
 of ordinary files, missing manifests and the exact and first over-limit
 values for 32 MiB, 128 files and 65,536 directory entries.
 
-The overlay package also declares the system and nonce providers.
+At SDK6c the overlay package also declared the system and nonce providers.
 Both compiled on hosted Linux. Their first SDK6c blockers were
 `<chrono>` in the logging event header and `<sys/random.h>` respectively.
 The focused link uses the actual providers needed by the loader.
@@ -105,3 +105,18 @@ assignment was the installed RHS candidate with driver SHA-256
 A clean rebuild with that compiler reproduced the entire comparison,
 including the 17 schema refusals. Earlier compilers should fail the
 direct-assignment check.
+
+## S40blood ordinary Native overlay package
+
+The overlay test reads and validates manifests directly. Linking
+`src/system.cpp` also brought in child execution and tool logging, which
+the test does not use. The package previously relied on
+`-ffunction-sections`, `-fdata-sections` and `-Wl,--gc-sections` to discard
+unused code. The ordinary Native driver rejects those options.
+
+The package now excludes the process runner. It keeps
+`src/system_primitives.cpp` and links `src/codec.cpp` to resolve
+the call from `nonce()` to `hex_bytes()`. The focused loader above still selects
+the same 33 production sources. The complete package built 36 translation
+units, linked one image and passed its unchanged schema test on Linux x64
+with `CX_EMBED_SCHEMA` and the ordinary Native system ABI.

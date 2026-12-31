@@ -2,6 +2,9 @@
 #include <atomic>
 #include <chrono>
 #include <coroutine>
+#include <cx/async/loop.hpp>
+#include <cx/async/task.hpp>
+#include <initializer_list>
 #include <iostream>
 #include <thread>
 #include <cassert>

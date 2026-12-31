@@ -49,6 +49,43 @@ inline bool native_diagnostic_point(const Json& p) {
     return native_fact_point(p) && p.at("columnUnit")=="byte" &&
            (p.at("system").is_boolean() || p.at("system").is_null());
 }
+// Compact observations deliberately have a different schema and no safety
+// or lowering claim. Never accept them in place of a full typed report.
+inline std::optional<Json> native_impact_facts(std::string_view bytes,const Path& cwd,
+                                               const Path& source,int edition) {
+    auto parsed=native_production_json(bytes);
+    if(!parsed)return {};
+    try {
+        const auto& doc=*parsed;
+        const auto& work=doc.at("work");
+        const auto& facts=doc.at("definitionFacts");
+        if(doc.at("schema")!="cxc.native-impact-facts.v1"||doc.at("scope")!="ordinary-tu-v1"||
+           doc.at("frontend")!="CXCfronted"||doc.at("accepted")!=true||doc.at("target")!="linux-x64"||
+           doc.at("safety")!="ordinary-native"||!native_fact_source(doc.at("source"),cwd,source)||
+           !doc.at("cxxEdition").is_number_unsigned()||doc.at("cxxEdition")!=edition||
+           !doc.at("entities").is_array()||!work.at("truncated").is_boolean()||
+           facts.at("schema")!="cxc.native-definition-facts.v1"||
+           facts.at("scope")!="ordinary-scalar-functions-v1"||!facts.at("complete").is_boolean()||
+           !facts.at("fallbackReasons").is_array())return {};
+        for(const auto* key:{"entityRows","directCalls","dependencies","walkNodes"})
+            if(!work.at(key).is_number_unsigned())return {};
+        if(work.at("walkNodes")>16384||work.at("entityRows")>256||work.at("directCalls")>512||
+           work.at("entityRows")!=doc.at("entities").size())return {};
+        for(const auto* key:{"definitions","calls","overloadSets"})
+            if(!facts.at(key).is_array() || (!facts.at("complete").get<bool>()&&!facts.at(key).empty()))return {};
+        if(facts.at("complete")==true) {
+            if(work.at("truncated")!=false || !facts.at("fallbackReasons").empty() ||
+               facts.at("calls").size()!=work.at("directCalls") ||
+               facts.at("definitions").empty()||facts.at("definitions").size()>doc.at("entities").size())
+                return {};
+        } else {
+            const auto& reasons=facts.at("fallbackReasons");
+            if(reasons.size()!=1||!native_fact_text(reasons.at(0))||
+               (work.at("truncated")==true&&reasons.at(0)!="observation-budget"))return {};
+        }
+        return parsed;
+    }catch(const Json::exception&){return {};}
+}
 inline std::optional<Json> native_typed_facts(std::string_view bytes,const Path& cwd,const Path& source,
     int edition,bool strict,const std::map<string,string>& expectedImports) {
     auto parsed=native_production_json(bytes);

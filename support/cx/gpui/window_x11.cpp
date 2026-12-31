@@ -29,7 +29,8 @@ float screen_scale(Display* display, int screen) {
     unsigned long count = 0, remaining = 0;
     const int status = XGetWindowProperty(display, RootWindow(display, screen), XA_RESOURCE_MANAGER,
         0, 16384, False, XA_STRING, &type, &format, &count, &remaining, &bytes);
-    const std::unique_ptr<unsigned char, decltype(&XFree)> resource(bytes, XFree);
+    auto release = [](unsigned char* data) noexcept { XFree(data); };
+    const std::unique_ptr<unsigned char, decltype(release)> resource(bytes, release);
     std::string configured;
     if (status == Success && type == XA_STRING && format == 8 && count && remaining == 0 && bytes) {
         if (const auto database = XrmGetStringDatabase(reinterpret_cast<const char*>(bytes))) {

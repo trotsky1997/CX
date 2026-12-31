@@ -73,6 +73,61 @@ int main(int argc,char** argv) {
     const auto receipt=root/".cx/native-incremental"/(hash(context.dump())+".json");
     const auto make=[&] {return NativeIncrementalCache(root,parent,context,{root});};
     {
+        const auto pin=root/"pinned.bin",alias=root/"alias";
+        string buffer;
+        auto verify=[&](const string& payload,const char* title) {
+            put(pin,payload);
+            const auto capture=native_incremental_content(pin,&buffer);
+            check(capture&&buffer==payload&&capture==native_incremental_content(pin)&&
+                  capture->at("digest")==hash(payload),title);
+        };
+        auto reject=[&](const Path& p,const char* title) {
+            buffer="stale";
+            check(!native_incremental_content(p,&buffer)&&buffer.empty(),title);
+        };
+        verify(string("x\0y",3),"pinned bytes include embedded NUL");
+        fs::create_symlink(pin,alias);
+        reject(alias,"pinned bytes never read symlink");
+        fs::remove(alias);
+        put(pin,"");
+        reject(pin,"no stale data from empty sidecar");
+        verify(string(8u*1024*1024,'a'),"pinned report at exact size limit");
+        fs::resize_file(pin,8u*1024*1024+1);
+        reject(pin,"over-limit report does not expose prefix");
+        fs::remove(pin);
+        reject(pin,"failed open clears supplied buffer");
+    }
+    {
+        auto cache=make();
+        check(cache.observe(*deps)&&cache.observe(*deps),"consistent shared inputs and misses");
+        for(const char* key:{"device","inode","bytes"}) {
+            auto changed=*deps;
+            changed.observed_inputs.at(0)[key]=changed.observed_inputs.at(0).at(key).get<uint64_t>()^uint64_t{1};
+            check(!cache.observe(changed),"conflicting shared input identity");
+        }
+        auto different=*deps;
+        different.observed_inputs.at(0)["digest"]=hash("different");
+        check(!cache.observe(different),"conflicting shared digest");
+        different=*deps;
+        different.absent_paths.push_back(u8(header));
+        check(!cache.observe(different),"present file cannot also be absent");
+        put(absent,"shadow");
+        different=*deps;
+        different.observed_inputs.push_back(*native_incremental_content(absent));
+        different.absent_paths.clear();
+        check(!cache.observe(different),"absent file cannot also be present");
+        auto changed_live=[&](){
+            try {cache.require_observations();}catch(const internal::Failure& error){return error.code=="incremental";}
+            return false;
+        };
+        check(changed_live(),"publication sees newly created shadow");
+        fs::remove(absent);
+        put(header,"int answer=43;\n");fs::last_write_time(header,hdr_time);
+        check(changed_live(),"publication sees same-size same-time change");
+        put(header,"int answer=42;\n");fs::last_write_time(header,hdr_time);
+        cache.require_observations();
+    }
+    {
         auto cache=make();
         check(!cache.match("tu",action),"cold cache miss");
         check(cache.record("tu",action,deps->observed_inputs,deps->absent_paths,

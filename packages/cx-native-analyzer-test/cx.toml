@@ -20,8 +20,7 @@ modules = false
 sources = ["examples/cx-native-analyzer-test/main.cpp"]
 
 [native.common]
-includes = ["support"]
-system-includes = ["third_party/include"]
+includes = ["support", "third_party/include"]
 defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
 [native.test-runner]

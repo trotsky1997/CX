@@ -1,6 +1,7 @@
 #include "text_document_edits.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace cx::gpui {

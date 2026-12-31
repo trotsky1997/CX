@@ -13,4 +13,4 @@ output = "cx-native-test-dev-link-scope-test"
 modules = false
 sources = ["tests/native_test_dev_link_scope.cpp"]
 [native.common]
-includes = ["src", "third_party/include"]
+includes = ["src", "support", "third_party/include"]

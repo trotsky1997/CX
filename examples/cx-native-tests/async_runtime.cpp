@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#include <cx/async.hpp>
+#include <cx/async/channel.hpp>
+#include <cx/async/task.hpp>
 #include <cx/test/runner_main.hpp>
 #include <cx/test/unit.hpp>
 

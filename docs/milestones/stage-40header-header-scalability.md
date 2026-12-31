@@ -1,6 +1,6 @@
 # S40header · 头文件增长治理与编译、分析提速
 
-**已排期，未验收。** [S40blood](stage-40blood-incremental-verification.md) 完成后进入本阶段。独立验收后进入 [S40strict](stage-40strict-native-self-bootstrap.md)。后续依次为 S40A、S40B、S40C、S41。原 S01–S64 编号保留，合计 70 个正式验收关口。
+**下一阶段，尚未验收。** [S40blood](stage-40blood-incremental-verification.md) 完成后进入本阶段。独立验收后进入 [S40strict](stage-40strict-native-self-bootstrap.md)。后续依次为 S40A、S40B、S40C、S41。原 S01–S64 编号保留，合计 70 个正式验收关口。
 
 目标是控制 CX 与 CXC 的头文件数量和传递依赖增长，并让头文件密集工作负载的**编译与分析各提速 10 倍**。两个结果分别报告。开发并行度、文件数量降幅和一次缓存命中均不能替代这两项测量。
 

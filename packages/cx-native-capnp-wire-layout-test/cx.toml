@@ -12,4 +12,4 @@ label = "unit"
 output = "capnp-wire-layout"
 sources = ["tests/capnp_wire_layout_slots.cpp"]
 [native.common]
-includes = ["support", "third_party/include"]
+includes = ["support", "third_party/include", "examples/core-next/compat"]

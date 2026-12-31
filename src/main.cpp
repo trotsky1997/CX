@@ -436,6 +436,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
                 ->choices({"S40"});
         gpu_options(s);
         s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
+        if(name=="build" || name=="test")
+            s->flag("--impact",options.impact_facts,"Explain ordinary Native check, compile, link and test decisions");
         if(name=="build"){
             s->flag("--typed-facts",options.typed_facts,"Collect actual Native typed facts from this compilation");
             s->flag("--diagnostic-facts",options.diagnostic_facts,"Collect actual Native structured diagnostic facts");

@@ -1,0 +1,1218 @@
+{
+  "artifactsSha256": {
+    "N2专项.json": "c846134f80bd04467d52a6bd34946bdd8636fca149081073b46a21bb87f42421",
+    "两版对照/result/summary.json": "866749715b5568da4aa8c7017a391e640065086a29ae28097a088b8f5dcec853",
+    "全量产品.json": "cb86d20a19d42fe3a4b3a1e3af40b10a3ae271fc3e3eb6b96caa78bee29d00a5",
+    "头文件基线/H0-13.json": "efb12b9a8594db14588805b0f20546223fbaa32e6b7b9cdf79188ed843d5e192",
+    "整图.json": "b4b17698b7174e84c450675041b8f07f18a071d6f6c0f843a7bfb276ba12944d",
+    "模块编辑.json": "813d6ae408ec08cae7a074ea5cfa03db3a26baf002a838a9e2b6d89eabb6c320",
+    "测试选择/report.json": "359d3f0af774818e53b3a354d67264c4838d7465c80a5d8026611fb1d68dabc7",
+    "编辑对照.json": "525c81b79a6b7448fa81b4bcac9e3204e1d444ffdfb045a4487a7bbcee29dbf2",
+    "证据/B1-B6.tar.gz": "235855d8934d1d56724ddc07691516b66677db3ae8aefbe1ffecd3c5f71d2878",
+    "证据/B1-namespace-13.tar.gz": "410b7b88200702670a3736f53b388022881526d205cb41a513f0a4c9158e6a42",
+    "证据/B1-primary-13.tar.gz": "dadfba74c61caabc4a099e415504de33044115e7e12d93bd5634b8457a6c156a",
+    "证据/B1-probes-13.tar.gz": "adadda553bc8ac9d7fb93abbb5b007ad8728acfe858bfee17b913b00af950d7c",
+    "证据/B2-impact-13.tar.gz": "0eb5b771e533f887ffc523a2348be41375c960e2c55586407ccf2a2aee8d8296",
+    "证据/B3-record-call-13.tar.gz": "ae130b350ff02bea33839e202eea407d2e280be264e3990c70cbaa17f30f34c5",
+    "证据/CX-13.tar.gz": "5951299c029877b1def7895a658e5acc63663ed3d002688c5534fcf73692953e",
+    "证据/CX-source-12.tar.gz": "1695a7a71830bb9744b01193569bc0d638bfe77f71f05e47f963acc639457d26",
+    "证据/CXC-13.tar.gz": "1cc9b683f214e822ef85fcf804cd15841d728671100bdbd530591a00ca6d5215",
+    "证据/N2-tests-13.tar.gz": "771d822a31c5298ca3209986bc04d61ab42d3fcd3ee967cf141df635ae8bf2e6",
+    "证据/edits-13.tar.gz": "8f91226b4d692d291f1c42bbc306ba754161194c1b121ef6e6b7ef7b9eb79b68",
+    "证据/external-12.tar.gz": "a10aa2a57d4ec77f0bc3a0f196ead9252fcec5245d214e8c4ee2d001b5d316ac",
+    "证据/products-13.tar.gz": "c11a38a45a82bfbe66c039fefbc999125410dfd65bcd942862d8ad7f3de7ee89",
+    "证据/relocated-13.tar.gz": "a0d7d2516839e9e19f42c618bb5790e7f4517b599ff8b0172a2a3237f64c93b7",
+    "证据/宿主差异与负例-13.tar.gz": "4126ee56b92461388159fde4906e30981eaf7a9e2645557d09b3bc92241a9601"
+  },
+  "candidate": 13,
+  "compiler": {
+    "generations": 2,
+    "inputsPerGeneration": 1612,
+    "localInputs": 1431,
+    "objectsPerGeneration": 722,
+    "receiptSha256": "ab462ce636caada85e35fd64d032ed2048c21edef1225cbb44486ef3e412ea93",
+    "sdkEntries": 306,
+    "selected": {
+      "compiled": 81,
+      "executed": 52,
+      "linked": 47,
+      "rejected": 20
+    }
+  },
+  "editPairs": {
+    "cx": {
+      "pairs": 30,
+      "timings": {
+        "body-cold": {
+          "cpuSeconds": {
+            "maximum": 3.45,
+            "median": 3.19,
+            "minimum": 3.16,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 3.45
+          },
+          "elapsedNs": {
+            "maximum": 3675751668,
+            "median": 3368460752,
+            "minimum": 3330236918,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 3675751668
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107280,
+            "minimum": 107280,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 3675814085,
+            "median": 3368501127,
+            "minimum": 3330278668,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 3675814085
+          },
+          "systemSeconds": {
+            "maximum": 0.28,
+            "median": 0.22,
+            "minimum": 0.21,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 0.28
+          },
+          "userSeconds": {
+            "maximum": 3.17,
+            "median": 2.97,
+            "minimum": 2.94,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 3.17
+          },
+          "wallSeconds": {
+            "maximum": 3.48,
+            "median": 3.21,
+            "minimum": 3.18,
+            "outliers": [
+              "04-body-cold"
+            ],
+            "p95": 3.48
+          }
+        },
+        "body-incremental": {
+          "cpuSeconds": {
+            "maximum": 2.26,
+            "median": 2.12,
+            "minimum": 2.08,
+            "outliers": [
+              "04-body-incremental"
+            ],
+            "p95": 2.26
+          },
+          "elapsedNs": {
+            "maximum": 2515296668,
+            "median": 2300060792,
+            "minimum": 2265695001,
+            "outliers": [
+              "04-body-incremental"
+            ],
+            "p95": 2515296668
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107280,
+            "minimum": 107280,
+            "outliers": [
+              "04-body-incremental"
+            ],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 2515396252,
+            "median": 2300136417,
+            "minimum": 2265761376,
+            "outliers": [
+              "04-body-incremental"
+            ],
+            "p95": 2515396252
+          },
+          "systemSeconds": {
+            "maximum": 0.19,
+            "median": 0.16,
+            "minimum": 0.13,
+            "outliers": [
+              "01-body-incremental",
+              "04-body-incremental"
+            ],
+            "p95": 0.19
+          },
+          "userSeconds": {
+            "maximum": 2.07,
+            "median": 1.96,
+            "minimum": 1.93,
+            "outliers": [],
+            "p95": 2.07
+          },
+          "wallSeconds": {
+            "maximum": 2.28,
+            "median": 2.15,
+            "minimum": 2.11,
+            "outliers": [
+              "04-body-incremental"
+            ],
+            "p95": 2.28
+          }
+        },
+        "broken-cold": {
+          "cpuSeconds": {
+            "maximum": 2.79,
+            "median": 2.25,
+            "minimum": 2.18,
+            "outliers": [],
+            "p95": 2.79
+          },
+          "elapsedNs": {
+            "maximum": 3370983169,
+            "median": 2424659918,
+            "minimum": 2344583209,
+            "outliers": [
+              "03-broken-cold"
+            ],
+            "p95": 3370983169
+          },
+          "maxRssKiB": {
+            "maximum": 105924,
+            "median": 105924,
+            "minimum": 105924,
+            "outliers": [],
+            "p95": 105924
+          },
+          "saveThroughResultNs": {
+            "maximum": 3371165502,
+            "median": 2424703835,
+            "minimum": 2344635001,
+            "outliers": [
+              "03-broken-cold"
+            ],
+            "p95": 3371165502
+          },
+          "systemSeconds": {
+            "maximum": 0.28,
+            "median": 0.17,
+            "minimum": 0.17,
+            "outliers": [],
+            "p95": 0.28
+          },
+          "userSeconds": {
+            "maximum": 2.51,
+            "median": 2.08,
+            "minimum": 2.01,
+            "outliers": [],
+            "p95": 2.51
+          },
+          "wallSeconds": {
+            "maximum": 2.8,
+            "median": 2.26,
+            "minimum": 2.19,
+            "outliers": [],
+            "p95": 2.8
+          }
+        },
+        "broken-incremental": {
+          "cpuSeconds": {
+            "maximum": 1.25,
+            "median": 1.06,
+            "minimum": 1.02,
+            "outliers": [
+              "02-broken-incremental",
+              "03-broken-incremental"
+            ],
+            "p95": 1.25
+          },
+          "elapsedNs": {
+            "maximum": 1956357418,
+            "median": 1262151751,
+            "minimum": 1189632668,
+            "outliers": [
+              "03-broken-incremental"
+            ],
+            "p95": 1956357418
+          },
+          "maxRssKiB": {
+            "maximum": 75636,
+            "median": 75636,
+            "minimum": 75632,
+            "outliers": [],
+            "p95": 75636
+          },
+          "saveThroughResultNs": {
+            "maximum": 1956469418,
+            "median": 1262253501,
+            "minimum": 1189710209,
+            "outliers": [
+              "03-broken-incremental"
+            ],
+            "p95": 1956469418
+          },
+          "systemSeconds": {
+            "maximum": 0.11,
+            "median": 0.09,
+            "minimum": 0.08,
+            "outliers": [],
+            "p95": 0.11
+          },
+          "userSeconds": {
+            "maximum": 1.14,
+            "median": 0.97,
+            "minimum": 0.94,
+            "outliers": [
+              "02-broken-incremental",
+              "03-broken-incremental"
+            ],
+            "p95": 1.14
+          },
+          "wallSeconds": {
+            "maximum": 1.26,
+            "median": 1.07,
+            "minimum": 1.04,
+            "outliers": [
+              "03-broken-incremental"
+            ],
+            "p95": 1.26
+          }
+        },
+        "default-cold": {
+          "cpuSeconds": {
+            "maximum": 4.25,
+            "median": 3.21,
+            "minimum": 3.16,
+            "outliers": [
+              "03-default-cold"
+            ],
+            "p95": 4.25
+          },
+          "elapsedNs": {
+            "maximum": 5041726961,
+            "median": 3398093752,
+            "minimum": 3339403918,
+            "outliers": [
+              "03-default-cold"
+            ],
+            "p95": 5041726961
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107284,
+            "minimum": 107280,
+            "outliers": [],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 5041776502,
+            "median": 3398151543,
+            "minimum": 3339455127,
+            "outliers": [
+              "03-default-cold"
+            ],
+            "p95": 5041776502
+          },
+          "systemSeconds": {
+            "maximum": 0.4,
+            "median": 0.23,
+            "minimum": 0.21,
+            "outliers": [],
+            "p95": 0.4
+          },
+          "userSeconds": {
+            "maximum": 3.85,
+            "median": 2.98,
+            "minimum": 2.94,
+            "outliers": [
+              "03-default-cold"
+            ],
+            "p95": 3.85
+          },
+          "wallSeconds": {
+            "maximum": 4.51,
+            "median": 3.24,
+            "minimum": 3.19,
+            "outliers": [
+              "03-default-cold"
+            ],
+            "p95": 4.51
+          }
+        },
+        "default-incremental": {
+          "cpuSeconds": {
+            "maximum": 4.35,
+            "median": 3.36,
+            "minimum": 3.34,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 4.35
+          },
+          "elapsedNs": {
+            "maximum": 5566873336,
+            "median": 3532244877,
+            "minimum": 3517171460,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 5566873336
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107280,
+            "minimum": 107276,
+            "outliers": [
+              "02-default-incremental",
+              "05-default-incremental"
+            ],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 5566969169,
+            "median": 3532311710,
+            "minimum": 3517237251,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 5566969169
+          },
+          "systemSeconds": {
+            "maximum": 0.38,
+            "median": 0.22,
+            "minimum": 0.21,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 0.38
+          },
+          "userSeconds": {
+            "maximum": 3.97,
+            "median": 3.14,
+            "minimum": 3.13,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 3.97
+          },
+          "wallSeconds": {
+            "maximum": 4.41,
+            "median": 3.38,
+            "minimum": 3.37,
+            "outliers": [
+              "03-default-incremental"
+            ],
+            "p95": 4.41
+          }
+        },
+        "docs-cold": {
+          "cpuSeconds": {
+            "maximum": 3.69,
+            "median": 3.21,
+            "minimum": 3.15,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 3.69
+          },
+          "elapsedNs": {
+            "maximum": 3874955002,
+            "median": 3391725544,
+            "minimum": 3323457919,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 3874955002
+          },
+          "maxRssKiB": {
+            "maximum": 107288,
+            "median": 107284,
+            "minimum": 107276,
+            "outliers": [],
+            "p95": 107288
+          },
+          "saveThroughResultNs": {
+            "maximum": 3875024960,
+            "median": 3391805585,
+            "minimum": 3323544085,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 3875024960
+          },
+          "systemSeconds": {
+            "maximum": 0.31,
+            "median": 0.21,
+            "minimum": 0.2,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 0.31
+          },
+          "userSeconds": {
+            "maximum": 3.38,
+            "median": 3.0,
+            "minimum": 2.95,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 3.38
+          },
+          "wallSeconds": {
+            "maximum": 3.72,
+            "median": 3.24,
+            "minimum": 3.17,
+            "outliers": [
+              "04-docs-cold"
+            ],
+            "p95": 3.72
+          }
+        },
+        "docs-incremental": {
+          "cpuSeconds": {
+            "maximum": 0.6,
+            "median": 0.59,
+            "minimum": 0.58,
+            "outliers": [],
+            "p95": 0.6
+          },
+          "elapsedNs": {
+            "maximum": 770909292,
+            "median": 755270042,
+            "minimum": 743685458,
+            "outliers": [
+              "01-docs-incremental",
+              "04-docs-incremental"
+            ],
+            "p95": 770909292
+          },
+          "maxRssKiB": {
+            "maximum": 45588,
+            "median": 45396,
+            "minimum": 45132,
+            "outliers": [
+              "03-docs-incremental",
+              "05-docs-incremental"
+            ],
+            "p95": 45588
+          },
+          "saveThroughResultNs": {
+            "maximum": 771052626,
+            "median": 755404000,
+            "minimum": 743734208,
+            "outliers": [
+              "01-docs-incremental",
+              "04-docs-incremental"
+            ],
+            "p95": 771052626
+          },
+          "systemSeconds": {
+            "maximum": 0.07,
+            "median": 0.06,
+            "minimum": 0.05,
+            "outliers": [],
+            "p95": 0.07
+          },
+          "userSeconds": {
+            "maximum": 0.55,
+            "median": 0.53,
+            "minimum": 0.52,
+            "outliers": [],
+            "p95": 0.55
+          },
+          "wallSeconds": {
+            "maximum": 0.61,
+            "median": 0.61,
+            "minimum": 0.6,
+            "outliers": [],
+            "p95": 0.61
+          }
+        },
+        "recovered-cold": {
+          "cpuSeconds": {
+            "maximum": 3.91,
+            "median": 3.26,
+            "minimum": 3.17,
+            "outliers": [
+              "03-recovered-cold"
+            ],
+            "p95": 3.91
+          },
+          "elapsedNs": {
+            "maximum": 4151601877,
+            "median": 3446021210,
+            "minimum": 3357054460,
+            "outliers": [
+              "03-recovered-cold"
+            ],
+            "p95": 4151601877
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107280,
+            "minimum": 107276,
+            "outliers": [
+              "01-recovered-cold",
+              "04-recovered-cold"
+            ],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 4151681877,
+            "median": 3446072126,
+            "minimum": 3357098085,
+            "outliers": [
+              "03-recovered-cold"
+            ],
+            "p95": 4151681877
+          },
+          "systemSeconds": {
+            "maximum": 0.36,
+            "median": 0.24,
+            "minimum": 0.22,
+            "outliers": [
+              "03-recovered-cold",
+              "04-recovered-cold"
+            ],
+            "p95": 0.36
+          },
+          "userSeconds": {
+            "maximum": 3.55,
+            "median": 3.02,
+            "minimum": 2.93,
+            "outliers": [
+              "03-recovered-cold"
+            ],
+            "p95": 3.55
+          },
+          "wallSeconds": {
+            "maximum": 3.96,
+            "median": 3.28,
+            "minimum": 3.19,
+            "outliers": [
+              "03-recovered-cold"
+            ],
+            "p95": 3.96
+          }
+        },
+        "recovered-incremental": {
+          "cpuSeconds": {
+            "maximum": 0.63,
+            "median": 0.6,
+            "minimum": 0.59,
+            "outliers": [],
+            "p95": 0.63
+          },
+          "elapsedNs": {
+            "maximum": 842970292,
+            "median": 764242750,
+            "minimum": 755218542,
+            "outliers": [],
+            "p95": 842970292
+          },
+          "maxRssKiB": {
+            "maximum": 45492,
+            "median": 45448,
+            "minimum": 45444,
+            "outliers": [],
+            "p95": 45492
+          },
+          "saveThroughResultNs": {
+            "maximum": 843129792,
+            "median": 764299959,
+            "minimum": 755300583,
+            "outliers": [],
+            "p95": 843129792
+          },
+          "systemSeconds": {
+            "maximum": 0.09,
+            "median": 0.06,
+            "minimum": 0.05,
+            "outliers": [],
+            "p95": 0.09
+          },
+          "userSeconds": {
+            "maximum": 0.55,
+            "median": 0.54,
+            "minimum": 0.53,
+            "outliers": [
+              "02-recovered-incremental",
+              "05-recovered-incremental"
+            ],
+            "p95": 0.55
+          },
+          "wallSeconds": {
+            "maximum": 0.64,
+            "median": 0.61,
+            "minimum": 0.61,
+            "outliers": [],
+            "p95": 0.64
+          }
+        },
+        "warm-cold": {
+          "cpuSeconds": {
+            "maximum": 3.45,
+            "median": 3.22,
+            "minimum": 3.18,
+            "outliers": [
+              "04-warm-cold"
+            ],
+            "p95": 3.45
+          },
+          "elapsedNs": {
+            "maximum": 3649982210,
+            "median": 3406827751,
+            "minimum": 3364165877,
+            "outliers": [
+              "04-warm-cold"
+            ],
+            "p95": 3649982210
+          },
+          "maxRssKiB": {
+            "maximum": 107284,
+            "median": 107280,
+            "minimum": 107280,
+            "outliers": [],
+            "p95": 107284
+          },
+          "saveThroughResultNs": {
+            "maximum": 3649982585,
+            "median": 3406828210,
+            "minimum": 3364166293,
+            "outliers": [
+              "04-warm-cold"
+            ],
+            "p95": 3649982585
+          },
+          "systemSeconds": {
+            "maximum": 0.29,
+            "median": 0.23,
+            "minimum": 0.22,
+            "outliers": [],
+            "p95": 0.29
+          },
+          "userSeconds": {
+            "maximum": 3.16,
+            "median": 2.99,
+            "minimum": 2.95,
+            "outliers": [
+              "04-warm-cold"
+            ],
+            "p95": 3.16
+          },
+          "wallSeconds": {
+            "maximum": 3.48,
+            "median": 3.25,
+            "minimum": 3.21,
+            "outliers": [
+              "04-warm-cold"
+            ],
+            "p95": 3.48
+          }
+        },
+        "warm-incremental": {
+          "cpuSeconds": {
+            "maximum": 0.65,
+            "median": 0.61,
+            "minimum": 0.59,
+            "outliers": [],
+            "p95": 0.65
+          },
+          "elapsedNs": {
+            "maximum": 837432667,
+            "median": 775935667,
+            "minimum": 756835167,
+            "outliers": [
+              "04-warm-incremental"
+            ],
+            "p95": 837432667
+          },
+          "maxRssKiB": {
+            "maximum": 45492,
+            "median": 45436,
+            "minimum": 45100,
+            "outliers": [
+              "04-warm-incremental"
+            ],
+            "p95": 45492
+          },
+          "saveThroughResultNs": {
+            "maximum": 837433834,
+            "median": 775936250,
+            "minimum": 756835959,
+            "outliers": [
+              "04-warm-incremental"
+            ],
+            "p95": 837433834
+          },
+          "systemSeconds": {
+            "maximum": 0.08,
+            "median": 0.06,
+            "minimum": 0.05,
+            "outliers": [],
+            "p95": 0.08
+          },
+          "userSeconds": {
+            "maximum": 0.57,
+            "median": 0.54,
+            "minimum": 0.53,
+            "outliers": [],
+            "p95": 0.57
+          },
+          "wallSeconds": {
+            "maximum": 0.66,
+            "median": 0.62,
+            "minimum": 0.61,
+            "outliers": [
+              "04-warm-incremental"
+            ],
+            "p95": 0.66
+          }
+        }
+      },
+      "totals": {
+        "attempts": 82,
+        "commands": 61,
+        "failures": 10,
+        "links": 36,
+        "tests": 51
+      }
+    },
+    "cxc": {
+      "pairs": 30,
+      "timings": {
+        "body-cold": {
+          "elapsedNs": {
+            "median": 1703805043,
+            "p95": 1812112251
+          },
+          "maxRssKiB": {
+            "median": 58332,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.13,
+            "p95": 0.15
+          },
+          "userSeconds": {
+            "median": 1.4,
+            "p95": 1.48
+          },
+          "wallSeconds": {
+            "median": 1.55,
+            "p95": 1.65
+          }
+        },
+        "body-incremental": {
+          "elapsedNs": {
+            "median": 1205136459,
+            "p95": 1221672751
+          },
+          "maxRssKiB": {
+            "median": 52724,
+            "p95": 52724
+          },
+          "systemSeconds": {
+            "median": 0.08,
+            "p95": 0.1
+          },
+          "userSeconds": {
+            "median": 0.96,
+            "p95": 0.97
+          },
+          "wallSeconds": {
+            "median": 1.06,
+            "p95": 1.07
+          }
+        },
+        "broken-cold": {
+          "elapsedNs": {
+            "median": 667773917,
+            "p95": 679042833
+          },
+          "maxRssKiB": {
+            "median": 43380,
+            "p95": 43380
+          },
+          "systemSeconds": {
+            "median": 0.04,
+            "p95": 0.05
+          },
+          "userSeconds": {
+            "median": 0.46,
+            "p95": 0.47
+          },
+          "wallSeconds": {
+            "median": 0.52,
+            "p95": 0.53
+          }
+        },
+        "broken-incremental": {
+          "elapsedNs": {
+            "median": 681904583,
+            "p95": 702626417
+          },
+          "maxRssKiB": {
+            "median": 43380,
+            "p95": 43380
+          },
+          "systemSeconds": {
+            "median": 0.05,
+            "p95": 0.05
+          },
+          "userSeconds": {
+            "median": 0.48,
+            "p95": 0.48
+          },
+          "wallSeconds": {
+            "median": 0.54,
+            "p95": 0.55
+          }
+        },
+        "layout-cold": {
+          "elapsedNs": {
+            "median": 1704139168,
+            "p95": 1722122417
+          },
+          "maxRssKiB": {
+            "median": 58332,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.13,
+            "p95": 0.13
+          },
+          "userSeconds": {
+            "median": 1.4,
+            "p95": 1.42
+          },
+          "wallSeconds": {
+            "median": 1.55,
+            "p95": 1.57
+          }
+        },
+        "layout-incremental": {
+          "elapsedNs": {
+            "median": 1722376876,
+            "p95": 1777489751
+          },
+          "maxRssKiB": {
+            "median": 58328,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.12,
+            "p95": 0.14
+          },
+          "userSeconds": {
+            "median": 1.43,
+            "p95": 1.47
+          },
+          "wallSeconds": {
+            "median": 1.58,
+            "p95": 1.62
+          }
+        },
+        "restored-cold": {
+          "elapsedNs": {
+            "median": 1696066417,
+            "p95": 1719863584
+          },
+          "maxRssKiB": {
+            "median": 58332,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.13,
+            "p95": 0.14
+          },
+          "userSeconds": {
+            "median": 1.4,
+            "p95": 1.41
+          },
+          "wallSeconds": {
+            "median": 1.55,
+            "p95": 1.57
+          }
+        },
+        "restored-incremental": {
+          "elapsedNs": {
+            "median": 593028292,
+            "p95": 598124542
+          },
+          "maxRssKiB": {
+            "median": 45192,
+            "p95": 45192
+          },
+          "systemSeconds": {
+            "median": 0.04,
+            "p95": 0.05
+          },
+          "userSeconds": {
+            "median": 0.39,
+            "p95": 0.4
+          },
+          "wallSeconds": {
+            "median": 0.45,
+            "p95": 0.45
+          }
+        },
+        "unobserved-cold": {
+          "elapsedNs": {
+            "median": 1701556085,
+            "p95": 1705097084
+          },
+          "maxRssKiB": {
+            "median": 58332,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.13,
+            "p95": 0.14
+          },
+          "userSeconds": {
+            "median": 1.4,
+            "p95": 1.41
+          },
+          "wallSeconds": {
+            "median": 1.55,
+            "p95": 1.56
+          }
+        },
+        "unobserved-incremental": {
+          "elapsedNs": {
+            "median": 596381291,
+            "p95": 617210417
+          },
+          "maxRssKiB": {
+            "median": 45240,
+            "p95": 45248
+          },
+          "systemSeconds": {
+            "median": 0.04,
+            "p95": 0.05
+          },
+          "userSeconds": {
+            "median": 0.4,
+            "p95": 0.41
+          },
+          "wallSeconds": {
+            "median": 0.45,
+            "p95": 0.46
+          }
+        },
+        "warm-cold": {
+          "elapsedNs": {
+            "median": 1697467626,
+            "p95": 1728938209
+          },
+          "maxRssKiB": {
+            "median": 58332,
+            "p95": 58332
+          },
+          "systemSeconds": {
+            "median": 0.13,
+            "p95": 0.13
+          },
+          "userSeconds": {
+            "median": 1.4,
+            "p95": 1.42
+          },
+          "wallSeconds": {
+            "median": 1.55,
+            "p95": 1.58
+          }
+        },
+        "warm-incremental": {
+          "elapsedNs": {
+            "median": 597537583,
+            "p95": 598510417
+          },
+          "maxRssKiB": {
+            "median": 45196,
+            "p95": 45248
+          },
+          "systemSeconds": {
+            "median": 0.04,
+            "p95": 0.05
+          },
+          "userSeconds": {
+            "median": 0.4,
+            "p95": 0.4
+          },
+          "wallSeconds": {
+            "median": 0.45,
+            "p95": 0.46
+          }
+        }
+      },
+      "totals": {
+        "attempts": 77,
+        "commands": 61,
+        "failures": 10,
+        "links": 36,
+        "tests": 51
+      }
+    }
+  },
+  "graph": {
+    "archives": 17,
+    "cache": {
+      "cold": {
+        "absentProbes": 10380,
+        "commitRequests": 1,
+        "dependencyProofBytes": 0,
+        "dependencyProofReads": 0,
+        "inputReadAttempts": 7103,
+        "inputReadBytes": 55824064,
+        "matchHits": 0,
+        "matchRequests": 0,
+        "outputReadAttempts": 3871,
+        "outputReadBytes": 1536175474,
+        "projectedProofs": 0,
+        "receiptWrites": 1,
+        "recordRequests": 976,
+        "recordsStored": 976,
+        "scope": "native-incremental-cache-validation-v1",
+        "unchangedReceipts": 0
+      },
+      "hot": {
+        "absentProbes": 10380,
+        "commitRequests": 1,
+        "dependencyProofBytes": 249676730,
+        "dependencyProofReads": 978,
+        "inputReadAttempts": 7103,
+        "inputReadBytes": 55824064,
+        "matchHits": 996,
+        "matchRequests": 996,
+        "outputReadAttempts": 3971,
+        "outputReadBytes": 1546304873,
+        "projectedProofs": 964,
+        "receiptWrites": 0,
+        "recordRequests": 0,
+        "recordsStored": 0,
+        "scope": "native-incremental-cache-validation-v1",
+        "unchangedReceipts": 1
+      }
+    },
+    "importEdges": 27,
+    "links": 1,
+    "moduleScans": 20,
+    "reasons": {
+      "declarations": {
+        "no-compatible-history": 2,
+        "observation-budget": 933,
+        "unknown-observation": 3
+      },
+      "lowering": {
+        "observed": 938
+      },
+      "reason": {
+        "no-definitions": 2,
+        "non-function-declaration": 3,
+        "observation-budget": 933,
+        "separate-frontend-or-module": 20
+      }
+    },
+    "reportSha256": {
+      "cold": "8644e89650e65279262ab7f4f141a08132d2847c81cec7464f361ff525f160e7",
+      "hot": "93797d257e985069092976237896ec5b68d1c458a6d28c2bbd04ebb41e261758",
+      "receipt": "054747e080dff5f1f69e9c2c0f2122243fcddb82faffe4164fdf87bf0ab166df"
+    },
+    "sources": 933,
+    "totals": {
+      "calls": 1223,
+      "declarationRowBytes": 5710672,
+      "declarationRows": 7880,
+      "declarationTruncated": 1,
+      "declarationUnknown": 923,
+      "directEdges": 2052275,
+      "frontendDirectCalls": 466601,
+      "frontendEntities": 238776,
+      "frontendTruncated": 933,
+      "functions": 6177,
+      "indirectCalls": 15854,
+      "instances": 7,
+      "loweredArrayBytes": 452305322,
+      "loweredDefinitions": 831018,
+      "primaryCallSites": 117306,
+      "primaryFunctionSites": 9394,
+      "primaryLinkedCalls": 22601,
+      "primaryNodeLimits": 927,
+      "primaryRoots": 932,
+      "primaryRowLimits": 932,
+      "primarySamples": 933,
+      "primarySkippedRoots": 0,
+      "primarySkippedUnits": 0,
+      "primaryUnlinkedCalls": 94705,
+      "records": 473
+    },
+    "translationUnits": 958
+  },
+  "limits": {
+    "headerSpeedupEstablished": false,
+    "primarySampleReuse": false,
+    "skipsPartialChecks": false,
+    "strictGraph": false,
+    "unboundedTestReuse": false
+  },
+  "products": {
+    "cases": 239,
+    "directEdges": 3006044,
+    "externalInputs": 276,
+    "frontendTruncated": 4205,
+    "impactUnits": 4213,
+    "indirectCalls": 17174,
+    "inspected": 133,
+    "interruptedExecs": 0,
+    "loweredArrayBytes": 621289204,
+    "loweredCompleteUnits": 4213,
+    "loweredDefinitions": 1514345,
+    "loweredFallbackUnits": 0,
+    "loweredUnits": 4213,
+    "moduleProviders": 353,
+    "moduleUnits": 394,
+    "passedProducts": 133,
+    "primaryCallSites": 317623,
+    "primaryFunctionSites": 42605,
+    "primaryLinkedCalls": 89066,
+    "primaryNodeLimits": 4197,
+    "primaryRoots": 4508,
+    "primaryRowLimits": 4204,
+    "primarySamples": 4205,
+    "primarySkippedRoots": 0,
+    "primarySkippedUnits": 0,
+    "primaryUnlinkedCalls": 228557,
+    "processVerified": 133,
+    "projects": 133,
+    "translationUnits": 4607,
+    "workspaceInputs": 1708
+  },
+  "schema": "cx.s40blood-joint.v1",
+  "settings": {
+    "backend": "native",
+    "bootstrapStage": "S40",
+    "cxDriverSha256": "b304f94b613191c62351fc0a1e543ca0c6ddf7da3c72a11568a848d8fcf71e2b",
+    "cxcDriverSha256": "caf02fe41a4e42cd0defef3ceeceb2d61ae1ae7d9e7a2504d8affaa833e8baf8",
+    "edition": 29,
+    "jobs": 4,
+    "platform": "linux-x64",
+    "safety": "ordinary-native",
+    "sourceCodeRevisions": {
+      "CX": "8a7f1cd135f18f291d66a3cf52d2de9ab091714d",
+      "CXC": "4df9e32b2c3429d3f300ef8f326db403e1a650e4"
+    }
+  }
+}
