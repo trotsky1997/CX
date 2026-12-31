@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "codec.hpp"
+#include <stdexcept>
 
 namespace cx::model::impl {
 // Paths are used only as JSON Pointers. No compiler-specific type names or

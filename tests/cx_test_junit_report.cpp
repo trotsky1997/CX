@@ -95,6 +95,37 @@ const Registrar junit_run_errors("junit_report", "run failures", [](Context& ctx
     ctx.check(xml.find("Run cancelled") != std::string::npos, "cancellation included");
 });
 
+const Registrar junit_registration_names("junit_report", "registration name collisions", [](Context& ctx) {
+    RunResult run;
+    auto add = [&](std::string suite, std::string name, std::string id = {}) {
+        RegistrationIssue issue;
+        issue.info.suite = suite;
+        issue.info.name = name;
+        issue.info.id = id;
+        run.registration_issues.push_back(issue);
+    };
+    add("S", "T", "S/T");
+    add("A.B", "C");
+    add("A", "B.C");
+    add("S", "T", "S/T");
+    add("A", "B");
+    add("A", "B");
+    add("X", "value\x01");
+    add("X", "value\x02");
+    const auto xml = format_junit_report(run);
+    const auto named = [&](const std::string& name) {
+        return xml.find(" name=\"" + name + "\"") != std::string::npos;
+    };
+    ctx.check(named("S/T#registration1") && named("S/T#registration2"),
+              "explicit IDs retain local ordinals");
+    ctx.check(named("A.B/C#registration1") && named("A/B.C#registration1"),
+              "distinct IDs with the same dotted label remain distinct");
+    ctx.check(named("A/B#registration1") && named("A/B#registration2"),
+              "repeated declarations without IDs use canonical ordinals");
+    ctx.check(named("X/value%01#registration1") && named("X/value%02#registration1"),
+              "lossy XML replacement cannot merge registration names");
+});
+
 const Registrar junit_fixture_lifecycle("junit_report", "actual fixture capture and cleanup", [](Context& ctx) {
     struct ReportFixture final : Fixture {
         void set_up(Context& context) override {

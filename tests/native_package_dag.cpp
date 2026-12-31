@@ -23,4 +23,20 @@ int main() {
     assert(native_dag_compile_option_allowed("defines"));
     assert(!native_dag_compile_option_allowed("flags"));
     assert(!native_dag_compile_option_allowed("link"));
+    opt.command="test";
+    opt.offline=true;
+    assert(!native_dag_runner_allowed(opt,"test",true));
+    opt.bootstrap_stage="S40";
+    assert(native_dag_runner_allowed(opt,"test",true));
+    assert(!native_dag_runner_allowed(opt,"static",false));
+    assert(!native_dag_runner_allowed(opt,"test",false));
+    assert(!native_dag_runner_allowed(opt,"app",true));
+    opt.strict=true;
+    assert(!native_dag_runner_allowed(opt,"test",true));
+    opt.strict=false;
+    opt.offline=false;
+    assert(!native_dag_runner_allowed(opt,"test",true));
+    opt.offline=true;
+    opt.command="build";
+    assert(!native_dag_runner_allowed(opt,"test",true));
 }

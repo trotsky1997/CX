@@ -29,11 +29,11 @@ void check_string_field(const Field& field, std::string_view expected_name,
     CX_CHECK(*value == expected_value);
 }
 
-CX_TEST(logging_scoped, operation_span_alias) {
+CX_TEST("logging_scoped", "operation_span_alias") {
     CX_CHECK((std::is_same_v<OperationSpan, ScopedOperation>));
 }
 
-CX_TEST(logging_scoped, scope_restoration) {
+CX_TEST("logging_scoped", "scope_restoration") {
     CX_CHECK(ScopedContextSnapshot::current() == nullptr);
 
     const std::vector<Field> outer_fields{{"request_id", std::string("req-1")},
@@ -97,7 +97,7 @@ CX_TEST(logging_scoped, scope_restoration) {
     check_string_field(events[0].fields[1], "stage", "inner");
 }
 
-CX_TEST(logging_scoped, context_logger_propagation) {
+CX_TEST("logging_scoped", "context_logger_propagation") {
     bool threw = false;
     try {
         ContextLogger invalid(std::shared_ptr<Logger>{}, "worker");
@@ -158,7 +158,7 @@ CX_TEST(logging_scoped, context_logger_propagation) {
     CX_CHECK(events[1].message == "ping");
 }
 
-CX_TEST(logging_scoped, caller_owned_ring_sink) {
+CX_TEST("logging_scoped", "caller_owned_ring_sink") {
     auto ring = std::make_shared<RingSink>(2);
     CX_CHECK(ring->capacity() == 2);
     CX_CHECK(ring->overwritten() == 0);
@@ -191,7 +191,7 @@ CX_TEST(logging_scoped, caller_owned_ring_sink) {
 
 } // namespace
 
-CX_TEST(logging_scoped, layered_fields_and_real_ring_cursor) {
+CX_TEST("logging_scoped", "layered_fields_and_real_ring_cursor") {
     using namespace cx::logging;
     Logger logger(Level::info);
     auto ring = std::make_shared<RingSink>(3);
@@ -211,7 +211,7 @@ CX_TEST(logging_scoped, layered_fields_and_real_ring_cursor) {
     CX_CHECK(cursor.poll(*ring, 2).events.empty());
 }
 
-CX_TEST(logging_scoped, owning_event_level_projection) {
+CX_TEST("logging_scoped", "owning_event_level_projection") {
     using namespace cx::logging;
     auto ring = std::make_shared<RingSink>(3);
     Logger first(Level::trace), second(Level::trace);

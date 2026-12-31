@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "checkpoint.hpp"
 #include "options.hpp"
 #include "tokenizer.hpp"
 #include "rollout_types.hpp"

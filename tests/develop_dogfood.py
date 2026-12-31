@@ -60,6 +60,7 @@ class NativeDogfood(unittest.TestCase):
         self.assertEqual(native["label"], "unit")
         self.assertFalse(native["modules"])
         self.assertEqual(native["sources"], ['tests/native_test_dev_link_scope.cpp'])
+        self.assertEqual(native["common"]["includes"], ["src", "support", "third_party/include"])
         for source in native["sources"]:
             self.assertTrue((REPO / source).is_file())
         self.assertEqual(len(commands), 65)
@@ -75,6 +76,7 @@ class NativeDogfood(unittest.TestCase):
         self.assertEqual(native["label"], "unit")
         self.assertFalse(native["modules"])
         self.assertEqual(native["sources"], ['tests/cx_test_observation_json.cpp', 'src/cx_test_runner.cpp'])
+        self.assertEqual(native["common"]["includes"], ["src", "support", "third_party/include"])
         for source in native["sources"]:
             self.assertTrue((REPO / source).is_file())
         self.assertEqual(len(commands), 65)
@@ -598,7 +600,10 @@ class NativeDogfood(unittest.TestCase):
         commands = develop.commands_for("cx", "dogfood", None, offline=True)
         for member, (sources, includes) in expected.items():
             self.assertEqual(commands.count(["cx", "test", "--cpp", "29", "-p", member, "--offline"]), 1)
-            native = tomllib.loads((REPO / members[member] / "cx.toml").read_text())["native"]
+            manifest = tomllib.loads((REPO / members[member] / "cx.toml").read_text())
+            native = manifest["native"]
+            if member == "cx-native-test-workspace-reports-test":
+                self.assertEqual(manifest["dependencies"], {"cx-test": "workspace"})
             self.assertEqual(native["kind"], "test")
             self.assertEqual(native["label"], "unit")
             self.assertEqual(native["sources"], sources)
@@ -662,7 +667,10 @@ class NativeDogfood(unittest.TestCase):
         commands = develop.commands_for("cx", "dogfood", None, offline=True)
         for member, sources in expected.items():
             self.assertEqual(commands.count(["cx", "test", "--cpp", "29", "-p", member, "--offline"]), 1)
-            native = tomllib.loads((REPO / members[member] / "cx.toml").read_text())["native"]
+            manifest = tomllib.loads((REPO / members[member] / "cx.toml").read_text())
+            native = manifest["native"]
+            if member == "cx-native-test-report-formats-test":
+                self.assertEqual(manifest["dependencies"], {"cx-test": "workspace"})
             self.assertEqual(native["kind"], "test")
             self.assertEqual(native["label"], "unit")
             self.assertEqual(native["sources"], sources)
@@ -717,7 +725,8 @@ class NativeDogfood(unittest.TestCase):
             "cx-native-api-repeated-query-test":
                 ["tests/api_typed_repeated_query.cpp", "support/cx/http/query_impl.cpp"],
             "cx-native-capnp-model-field-numbering-test":
-                ["tests/capnp_model_field_numbering.cpp"],
+                ["tests/capnp_model_field_numbering.cpp", "support/cx/model/capnp_schema.cpp",
+                 "support/cx/model/capnp_schema_emit.cpp"],
         }
         members = tomllib.loads((REPO / "cx.toml").read_text())["workspace"]["members"]
         commands = develop.commands_for("cx", "dogfood", None, offline=True)
@@ -727,7 +736,7 @@ class NativeDogfood(unittest.TestCase):
             self.assertEqual(native["kind"], "test")
             self.assertEqual(native["label"], "unit")
             self.assertEqual(native["sources"], sources)
-            self.assertEqual(native["common"]["includes"], ["support"])
+            self.assertEqual(native["common"]["includes"], ["support", "examples/core-next/compat"])
             for source in sources:
                 self.assertTrue((REPO / source).is_file())
         self.assertEqual(len(commands), 65)

@@ -9,9 +9,13 @@ channel = "preview"
 [dependencies]
 cx-test-fs = "workspace"
 [native]
+modules = true
 kind = "test"
 label = "unit"
 output = "cx-native-test-fs-module-test"
 sources = ["tests/cx_test_fs_module.cpp"]
 [native.test-runner]
 kind = "cx-test"
+
+[native.common]
+includes = ["support"]

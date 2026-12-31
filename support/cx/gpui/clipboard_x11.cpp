@@ -18,6 +18,8 @@
 #include <mutex>
 #include <new>
 #include <optional>
+#include <poll.h>
+#include <cerrno>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -261,10 +263,14 @@ read_clipboard_text(NativeWindow native, std::size_t max_bytes) {
         if (XCheckIfEvent(d, &event, predicate, reinterpret_cast<XPointer>(&match))) break;
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
         if (remaining.count() <= 0) break;
-        const int fd = ConnectionNumber(d);
-        fd_set set; FD_ZERO(&set); FD_SET(fd, &set);
-        timeval tv{static_cast<long>(remaining.count() / 1000), static_cast<long>((remaining.count() % 1000) * 1000)};
-        if (select(fd + 1, &set, nullptr, nullptr, &tv) <= 0) break;
+        // The display descriptor can exceed FD_SETSIZE. Use the same
+        // bounded wait as the incremental transfer and retry within the deadline.
+        pollfd connection{ConnectionNumber(d), POLLIN, 0};
+        const int ready = ::poll(&connection, 1, static_cast<int>(remaining.count()));
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0 || (connection.revents & (POLLERR | POLLHUP | POLLNVAL)))
+            return fail("X11 clipboard connection failed");
+        if (!ready) break;
     }
     if (event.type != SelectionNotify) return fail("clipboard request timed out");
     if (event.xselection.property == None) return fail("clipboard owner refused text conversion");

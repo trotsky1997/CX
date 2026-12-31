@@ -24,4 +24,4 @@ sources = ["support/cx/test.model.cppm"]
 "support/cx/test.model.cppm" = "PUBLIC"
 
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]

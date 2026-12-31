@@ -13,4 +13,4 @@ output = "cx-native-api-repeated-query-test"
 modules = false
 sources = ["tests/api_typed_repeated_query.cpp", "support/cx/http/query_impl.cpp"]
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]

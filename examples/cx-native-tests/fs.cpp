@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <cx/fs.hpp>
+#include <cx/fs/ref.hpp>
+#include <cx/fs/tree.hpp>
+#include <cx/fs/write.hpp>
 #include <cx/test/temporary.hpp>
 #include <cx/test/runner_main.hpp>
 #include <cx/test/unit.hpp>

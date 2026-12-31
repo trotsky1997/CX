@@ -6,6 +6,8 @@ license = "Apache-2.0"
 [toolchain]
 compiler = "cxc"
 channel = "preview"
+[dependencies]
+cx-test = "workspace"
 [native]
 kind = "test"
 label = "unit"

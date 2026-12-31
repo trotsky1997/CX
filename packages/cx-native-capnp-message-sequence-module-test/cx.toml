@@ -15,4 +15,4 @@ output = "capnp-message-sequence-module"
 modules = true
 sources = ["tests/model-capnp/message_sequence_module_unit.cpp"]
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]

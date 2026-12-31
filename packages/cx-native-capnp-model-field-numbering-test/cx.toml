@@ -11,6 +11,10 @@ kind = "test"
 label = "unit"
 output = "cx-native-capnp-model-field-numbering-test"
 modules = false
-sources = ["tests/capnp_model_field_numbering.cpp"]
+sources = [
+    "tests/capnp_model_field_numbering.cpp",
+    "support/cx/model/capnp_schema.cpp",
+    "support/cx/model/capnp_schema_emit.cpp"
+]
 [native.common]
-includes = ["support"]
+includes = ["support", "examples/core-next/compat"]

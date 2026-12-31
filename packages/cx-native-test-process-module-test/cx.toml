@@ -9,6 +9,7 @@ channel = "preview"
 [dependencies]
 cx-test-process = "workspace"
 [native]
+modules = true
 kind = "test"
 label = "unit"
 output = "cx-native-test-process-module-test"
@@ -16,3 +17,6 @@ sources = ["tests/cx_test_process_module.cpp"]
 [native.test-runner]
 kind = "cx-test"
 name = "passes"
+
+[native.common]
+includes = ["support"]

@@ -10,9 +10,13 @@ channel = "preview"
 cx-logging = "workspace"
 cx-test = "workspace"
 [native]
+modules = true
 kind = "test"
 label = "unit"
 output = "cx-native-logging-propagation-test"
 sources = ["tests/cx_logging_propagation_module.cpp"]
 [native.test-runner]
 kind = "cx-test"
+
+[native.common]
+includes = ["support"]

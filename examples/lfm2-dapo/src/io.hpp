@@ -21,6 +21,11 @@ inline Json parse(std::string_view bytes, const std::string &where) {
     return std::move(*result);
 }
 
+inline void read_exact(std::ifstream &input, void *to, std::size_t n) {
+    require(bool(input.read(static_cast<char *>(to), std::streamsize(n))),
+            "unexpected end of binary input");
+}
+
 inline Json document(const fs::path &path, std::size_t maximum = 16U << 20) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     require(in.good(), "cannot open " + path.string());
@@ -39,7 +44,13 @@ inline double number(const Json &x) {
 }
 
 inline std::string encode(const Json &v) { return cx::json::stringify(v); }
-inline Array numbers(std::span<const int> ids) { return Array(ids.begin(), ids.end()); }
+inline Array numbers(std::span<const int> ids) {
+    Array result;
+    result.reserve(ids.size());
+    for (int id : ids)
+        result.emplace_back(id);
+    return result;
+}
 inline std::string utf8_text(std::string_view bytes) {
     std::string out;
     for (std::size_t i = 0; i < bytes.size();) {

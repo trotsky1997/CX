@@ -82,9 +82,9 @@ def main():
     cfg = tomllib.loads(package.read_text())["native"]
     units = cfg["sources"]
     require(len(set(units)) == len(units), "duplicate unit")
-    # The package also lists the system and nonce providers. The manifest
-    # API uses neither. This target measures the callable loader closure.
-    for name in (OVERLAY, "src/system.cpp", "src/system_primitives.cpp"):
+    # The full package includes nonce() and its hex_bytes() provider.
+    # The focused loader omits both. --config adds codec.cpp separately.
+    for name in (OVERLAY, "src/codec.cpp", "src/system_primitives.cpp"):
         units.remove(name)
     require(set(REGEX + ["src/manifest.cpp", "src/manifest_parse.cpp", "src/manifest_locations.cpp",
                          "src/toml.cpp", "src/cxfmt.cpp", "src/cxfmt_toml.cpp"]) <= set(units), units)

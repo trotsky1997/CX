@@ -10,9 +10,13 @@ channel = "preview"
 cx-test-parallel = "workspace"
 cx-test = "workspace"
 [native]
+modules = true
 kind = "test"
 label = "unit"
 output = "cx-native-test-parallel-phase-stop-test"
 sources = ["tests/cx_test_parallel_phase_stop_module.cpp"]
 [native.test-runner]
 kind = "cx-test"
+
+[native.common]
+includes = ["support"]

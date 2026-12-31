@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "checkpoint.hpp"
+#include "checkpoint_metadata.hpp"
+#include "network.hpp"
 #include <charconv>
 #include <set>
 

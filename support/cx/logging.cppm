@@ -18,6 +18,10 @@ module;
 #include <string_view>
 #include <variant>
 #include <vector>
+// The projection headers use these containers. Keep their declarations
+// in the global fragment regardless of which sibling module imports first.
+#include <deque>
+#include <map>
 #include <algorithm>
 #include <stdexcept>
 #include <cx/core/result.hpp>

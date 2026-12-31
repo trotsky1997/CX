@@ -10,9 +10,13 @@ channel = "preview"
 cx-test-filter = "workspace"
 cx-test-parallel = "workspace"
 [native]
+modules = true
 kind = "test"
 label = "unit"
 output = "cx-native-test-filter-parallel-contract"
 sources = ["tests/cx_test_filter_parallel_contract.cpp"]
 [native.test-runner]
 kind = "cx-test"
+
+[native.common]
+includes = ["support"]

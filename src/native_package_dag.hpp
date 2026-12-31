@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "cx.hpp"
+#include "cx_test_runner.hpp"
 #include "native_sources.hpp"
 #include "native_cxc_profile.hpp"
 #include "native_cpp2_profile.hpp"
@@ -26,6 +27,26 @@ inline bool native_dag_kind_allowed(std::string_view kind,std::string_view comma
 }
 inline bool native_dag_compile_option_allowed(std::string_view key) {
     return key=="includes" || key=="systemIncludes" || key=="defines";
+}
+inline bool native_dag_runner_allowed(const Options& opt, std::string_view kind, bool root) {
+    return root && kind=="test" && opt.command=="test" && native_ordinary_bootstrap(opt);
+}
+// A registered test is executed by Suite::run_native and must produce a
+// validated cx-test report. Never treat its exit code as a plain unit result.
+inline void validate_native_dag_runner(const Json& native, const Options& opt, bool root) {
+    if (!native.contains("testRunner") && !native.contains("test-runner")) return;
+    if (!native_dag_runner_allowed(opt, native.at("kind").get<string>(), root))
+        fail("dag","ordinary-native test runners require an offline bootstrap test root");
+    if (native.contains("testRunner") && native.contains("test-runner"))
+        fail("dag","duplicate native test runner");
+    const auto& runner = native.at(native.contains("testRunner") ? "testRunner" : "test-runner");
+    // Keep the ordinary profile local to the workspace. Custom execution
+    // directories and inherited environments require separate input tracking.
+    for (const auto& [key,value] : runner.items())
+        if (key!="kind" && key!="name" && key!="nameRegex" && key!="tag" && key!="id" &&
+            key!="repeat" && key!="failFast" && key!="seed" && key!="maxInvocations")
+            fail("dag","unsupported ordinary Native test runner option "+key);
+    (void)cx_test_target(native);
 }
 // Explicit ordinary Native only, never a transferable Strict proof.
 // Source packages are workspace-local; installed CPS leaves have the
@@ -66,6 +87,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         const auto kind=n.at("kind").get<string>();
         if(!native_dag_kind_allowed(kind,opt.command,id==selected))
             fail("dag","ordinary-native requires one executable root and static source-package dependencies: "+id);
+        validate_native_dag_runner(n,opt,id==selected);
         const auto& required=cfg.at("requires");
         if((n.value("modules",false) && !bootstrap) ||
            cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
@@ -79,7 +101,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         if(!fs::is_directory(cwd))fail("dag","missing native package directory: "+directory);
         std::set<string> allowed={"kind","sources","sourcesRelease","modules","directory",
             "common","dev","release","gnu","output","outputDev","outputRelease","label",
-            "arguments","tags","inputs","timeout"};
+            "arguments","tags","inputs","timeout","testRunner","test-runner"};
         if (bootstrap) {
             allowed.insert({"link","linkOrder","linkRelease","moduleInterfaces","reproducible","target"});
             const auto platform=n.value("target",Json::object()).value(plan.target.id,Json::object());

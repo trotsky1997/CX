@@ -28,16 +28,6 @@ Milliseconds remaining(Clock::time_point deadline) {
 Error failure(ErrorCode code, const char* message) {
     return {code, "AsyncMessageStream", message, 0};
 }
-
-std::stop_token combined_token(std::stop_token executor_stop, std::stop_token user_stop,
-                               std::stop_source& combined,
-                               std::stop_callback<std::function<void()>>& executor_callback,
-                               std::stop_callback<std::function<void()>>& user_callback) {
-    auto cancel = [&combined]() noexcept { combined.request_stop(); };
-    executor_callback = std::stop_callback<std::function<void()>>(executor_stop, cancel);
-    user_callback = std::stop_callback<std::function<void()>>(user_stop, cancel);
-    return combined.get_token();
-}
 } // namespace
 
 struct AsyncMessageStream::State {
@@ -60,13 +50,14 @@ AsyncMessageStream& AsyncMessageStream::operator=(AsyncMessageStream&& other) no
 MessageSubmitResult AsyncMessageStream::try_send(::cx::async::Executor& executor, Frame frame,
                                                   Milliseconds timeout, std::stop_token stop) {
     auto state = state_;
-    if (!state) return std::unexpected(::cx::async::ExecutorError::stopped);
+    if (!state) return std::unexpected(::cx::async::ExecutorError::closed);
     const auto deadline = deadline_after(Clock::now(), timeout);
     return executor.try_submit([state, frame = std::move(frame), deadline, stop](std::stop_token executor_stop) mutable -> Result<void> {
         std::stop_source combined;
-        std::stop_callback<std::function<void()>> executor_callback;
-        std::stop_callback<std::function<void()>> user_callback;
-        const auto token = combined_token(executor_stop, stop, combined, executor_callback, user_callback);
+        auto cancel = [&combined]() noexcept { combined.request_stop(); };
+        std::stop_callback executor_callback(executor_stop, cancel);
+        std::stop_callback user_callback(stop, cancel);
+        const auto token = combined.get_token();
         std::unique_lock lock(state->mutex);
         if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
         for (;;) {
@@ -83,13 +74,14 @@ MessageSubmitResult AsyncMessageStream::try_send(::cx::async::Executor& executor
 ReceiveSubmitResult AsyncMessageStream::try_receive(::cx::async::Executor& executor,
                                                      Milliseconds timeout, std::stop_token stop) {
     auto state = state_;
-    if (!state) return std::unexpected(::cx::async::ExecutorError::stopped);
+    if (!state) return std::unexpected(::cx::async::ExecutorError::closed);
     const auto deadline = deadline_after(Clock::now(), timeout);
     return executor.try_submit([state, deadline, stop](std::stop_token executor_stop) -> Result<std::optional<Frame>> {
         std::stop_source combined;
-        std::stop_callback<std::function<void()>> executor_callback;
-        std::stop_callback<std::function<void()>> user_callback;
-        const auto token = combined_token(executor_stop, stop, combined, executor_callback, user_callback);
+        auto cancel = [&combined]() noexcept { combined.request_stop(); };
+        std::stop_callback executor_callback(executor_stop, cancel);
+        std::stop_callback user_callback(stop, cancel);
+        const auto token = combined.get_token();
         std::unique_lock lock(state->mutex);
         if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
         for (;;) {

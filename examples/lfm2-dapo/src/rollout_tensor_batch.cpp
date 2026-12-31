@@ -48,10 +48,13 @@ RolloutTensorBatch make_rollout_tensor_batch(
             check_batch(std::isfinite(r.outcome.advantage), "nonfinite advantage");
             for (float value : r.old)
                 check_batch(std::isfinite(value), "nonfinite old log probability");
-            for (auto id : r.ids)
+            auto &sequence = tokens.emplace_back();
+            sequence.reserve(r.ids.size());
+            for (auto id : r.ids) {
                 check_batch(id >= 0 && static_cast<std::size_t>(id) < options.vocab_size,
                             "token outside vocabulary");
-            tokens.emplace_back(r.ids.begin(), r.ids.end());
+                sequence.push_back(static_cast<std::int64_t>(id));
+            }
             time = std::max(time, r.ids.size() - 1);
         }
     }
