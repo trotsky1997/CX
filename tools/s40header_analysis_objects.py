@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Opt-in reuse of ordinary compile objects. No analysis fact authorizes a hit."""
+"""Verify original producers before retaining objects or exact-context checks."""
 from __future__ import annotations
 
 from collections import Counter
@@ -17,6 +17,7 @@ else:
 
 require = f.require
 SCHEMA = "cx.s40header-object-build.v1"
+CHECKS = "cx.s40header-analysis-build.v1"
 INVALID = (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError)
 
 
@@ -71,24 +72,28 @@ def contexts(before, settings, prior, sdk):
     return changes
 
 
-def references(groups):
+def references(groups, analysis=False):
     """Each retained output points straight to its original CXC invocation."""
     objects = {}
     for directory, group in groups.items():
         for key, out in group["outputs"].items():
-            require(key not in objects, "duplicate object claim")
+            require(key not in objects, "duplicate output claim")
             stem = Path(directory)/str(group["keys"].index(key))
-            objects[key] = dict(object=str(stem)+".o", diagnostics=str(stem)+".diagnostics.json",
-                                dependencies=str(stem)+".deps.json", sha256=out["raw"])
+            if analysis:
+                objects[key] = dict(analysis=str(stem)+".analysis.json", sha256=out["raw"])
+            else:
+                objects[key] = dict(object=str(stem)+".o", diagnostics=str(stem)+".diagnostics.json",
+                                    dependencies=str(stem)+".deps.json", sha256=out["raw"])
     return objects
 
 
-def totals(groups, checks, retained):
-    result = batch.totals(groups, checks, "compile")
+def totals(groups, checks, retained, mode="compile"):
+    result = batch.totals(groups, checks, mode)
     for name in ("actions", "independent", "checkpoints", "continuations", "prefixDeclarations"):
         result.setdefault(name, 0)
     hits = sum(len(g["outputs"]) for g in retained.values())
-    result.update(priorResultsSubstituted=hits, reusedObjects=hits, requested=result["actions"]+hits)
+    result.update(priorResultsSubstituted=hits, requested=result["actions"]+hits)
+    result["reusedAnalyses" if mode == "analysis" else "reusedObjects"] = hits
     return result
 
 
@@ -96,23 +101,25 @@ def fresh_groups(folder, batches):
     return {str(folder/f"batch-{i}"): group for i, group in enumerate(batches)}
 
 
-def bindings(folder, report, actions):
+def bindings(folder, report, actions, mode="compile"):
     """Validate the action partition before following any retained artifact path."""
     settings = report["settings"]
-    current = report["schema"] == SCHEMA
-    require(current or report["schema"] == batch.SCHEMA, "unknown prior build schema")
+    analysis = mode == "analysis"
+    current = report["schema"] == (CHECKS if analysis else SCHEMA)
+    require(current or (not analysis and report["schema"] == batch.SCHEMA), "unknown prior build schema")
     require(report["status"] == "passed" and report["reusable"] is False
             and report["inventorySha256"] == batch.INVENTORY and report["environment"] == batch.ENV
             and report["selection"] == list(actions) and report["directory"] == str(folder)
-            and settings["mode"] == "compile" and type(settings["sourceEdits"]) is bool
+            and settings["mode"] == mode and settings.get("completion", False) is analysis
+            and type(settings["sourceEdits"]) is bool
             and isinstance(settings["defines"], list) and isinstance(settings["compare"], list)
             and sorted(settings["compare"]) == sorted(report["solo"]) and report["solo"].keys() <= actions.keys()
             and set(report["reasons"]) == set(actions) == set(report["differences"])
             and all(isinstance(lst, list) for lst in report["reasons"].values()),
-            "incompatible object build")
+            "incompatible build")
     compiler = Path(report["tool"]["driver"]["path"])
     retained = report["retained"] if current else {}
-    outputs = references(retained)
+    outputs = references(retained, analysis)
     require(set(outputs) == ({k for k, r in report["reasons"].items() if not r} if current else set()),
             "prior hit partition mismatch")
     fresh = {k: a for k, a in actions.items() if k not in outputs}
@@ -136,33 +143,39 @@ def bindings(folder, report, actions):
                 and f.inputs.number(group["exitCode"]) and group["exitCode"] == 0
                 and group["argv"] == batch.command(directory, keys, actions, compiler, settings, False)
                 and f.inputs.number(group["wallNs"]), "unbound producer command")
-    work = totals(report["batches"], report["solo"], retained) if current else batch.totals(
+    work = totals(report["batches"], report["solo"], retained, mode) if current else batch.totals(
         report["batches"], report["solo"], "compile")
     require(f.encode(work) == f.encode(report["work"]), "incorrect execution counts")
-    refs = references(groups)
+    refs = references(groups, analysis)
     require(set(refs) == set(actions) and (not current or refs == report["artifacts"]),
             "inconsistent artifact references")
     return groups
 
 
-def batch_proof(folder, group):
+def batch_proof(folder, group, analysis=False):
     data = f.blob(folder/"batch.json", f.MIB, group["batchSha256"])
-    doc = batch.header_receipt(data, len(group["keys"]), False)
+    doc = batch.header_receipt(data, len(group["keys"]), analysis)
     require(f.encode(doc) == f.encode(group["batch"]), "changed CXC batch receipt")
     for ext in ("out", "err"):
         f.blob(folder.with_suffix("."+ext), expected=group[ext])
 
 
-def row(folder, group, key, actions):
-    dep, raw, observed = batch.result(folder, group["keys"].index(key), actions[key]["source"], False)
+def row(folder, group, key, actions, analysis=False):
+    dep, raw, observed = batch.result(folder, group["keys"].index(key), actions[key]["source"],
+                                      analysis, completion=analysis)
     require(f.encode(dict(raw=raw, observed=observed)) == f.encode(group["outputs"][key]),
-            "object, dependencies or diagnostics changed")
+            "retained artifact, dependencies or diagnostics changed")
     return dep
 
 
-def eligibility(dep):
+def eligibility(dep, completed=None):
     reasons = set()
-    if dep["cacheable"] is not True:
+    if completed is not None:
+        # Only the verified outer completion may authorize a whole check.
+        # The immutable embedded analysis v1 must remain non-cacheable.
+        if dep["cacheable"] is not False or completed.get("completionEligible") is not True:
+            reasons.add("not-eligible")
+    elif dep["cacheable"] is not True:
         reasons.add("not-cacheable")
     if dep["volatileTime"] is not False:
         reasons.add("volatile-time")
@@ -180,7 +193,8 @@ def previous(options, frozen, actions, settings, sdk, live):
     before = report["settings"]
     prior_workspace = before.get("workspace", {})
     earlier = relocate(frozen, prior_workspace)
-    groups = bindings(path.parent, report, earlier)
+    analysis = settings["mode"] == "analysis"
+    groups = bindings(path.parent, report, earlier, settings["mode"])
     exact = options.audit_only
     changes = contexts(before, settings, report["tool"], sdk)
     if exact:
@@ -191,7 +205,7 @@ def previous(options, frozen, actions, settings, sdk, live):
         folder = Path(name)
         common = set(changes)
         try:
-            batch_proof(folder, group)
+            batch_proof(folder, group, analysis)
         except INVALID:
             if exact:
                 raise
@@ -202,7 +216,7 @@ def previous(options, frozen, actions, settings, sdk, live):
             if earlier[key] != actions[key]:
                 stale.add("workspace")
             try:
-                dep = row(folder, group, key, earlier)
+                dep = row(folder, group, key, earlier, analysis)
                 if not before["sourceEdits"]:
                     require(out["observed"]["sourceSha256"] == frozen[key]["sha"], "unexpected prior edit")
                 if key in report["solo"]:
@@ -216,7 +230,7 @@ def previous(options, frozen, actions, settings, sdk, live):
                     batch.compare(saved["outputs"][key], out)
                 if "invalid-batch" not in common:
                     old[key] = out
-                stale.update(eligibility(dep))
+                stale.update(eligibility(dep, out["observed"] if analysis else None))
                 # Never probe a prior SDK's or relocated workspace's paths.
                 if not stale.intersection({"driver", "sdk", "workspace"}):
                     stale.update(live.changes(dep))
@@ -225,7 +239,7 @@ def previous(options, frozen, actions, settings, sdk, live):
                     raise
                 stale.add("invalid-material")
             if exact:
-                require(not stale, f"obsolete compile {key}: {sorted(stale)}")
+                require(not stale, f"obsolete result {key}: {sorted(stale)}")
             if not stale:
                 keep[key] = out
             reasons[key] = sorted(stale)
@@ -238,12 +252,16 @@ def previous(options, frozen, actions, settings, sdk, live):
 
 
 def run(options):
-    require(options.mode == "compile", "compile mode required for object reuse")
+    analysis = options.mode == "analysis"
+    require((analysis and options.reuse_analyses) or (options.mode == "compile" and options.reuse_objects),
+            "explicit matching reuse mode required")
     start = time.monotonic_ns()
     frozen = batch.selection(options.inventory.absolute(), options.units, options.non_module_graph)
-    settings = dict(mode="compile", size=options.batch_size, defines=options.define,
+    settings = dict(mode=options.mode, size=options.batch_size, defines=options.define,
                     compare=options.verify_solo or [], sourceEdits=options.allow_source_edits,
                     workspace=workspace_map(options.workspace, frozen))
+    if analysis:
+        settings["completion"] = True
     actions = relocate(frozen, settings["workspace"])
     compiler = options.compiler.absolute()
     sdk = f.installation(compiler)
@@ -266,7 +284,7 @@ def run(options):
                 raise
             # No paths from a rejected receipt are carried into the new plan.
             reasons = {k: ["invalid-prior"] for k in actions}
-            print(f"Cold compilation after invalid prior receipt: {exc}", file=sys.stderr)
+            print(f"Cold execution after invalid prior receipt: {exc}", file=sys.stderr)
         if options.audit_only:
             require(sdk == f.installation(compiler), "toolchain changed during audit")
             return dict(status="verified-archive", reusable=False, previousSha256=options.previous_sha256,
@@ -293,7 +311,7 @@ def run(options):
                                      visitor=visit, run=True))
     groups = {**retained, **fresh_groups(folder, batches)}
     outputs = {k: out for group in groups.values() for k, out in group["outputs"].items()}
-    require(outputs.keys() == actions.keys(), "incomplete object set")
+    require(outputs.keys() == actions.keys(), "incomplete result set")
     for k in settings["compare"]:
         check = batch.collect(folder, "solo-"+k, [k], actions, compiler, settings, visitor=visit,
                               solo=True, run=True)
@@ -303,11 +321,12 @@ def run(options):
     # Replay original commands and reread every selected origin before publication.
     # No dependency report is ever rewritten to point to a different object.
     for path, group in groups.items():
-        batch_proof(Path(path), group)
+        batch_proof(Path(path), group, analysis)
         for k in group["outputs"]:
-            dep = row(Path(path), group, k, actions)
+            dep = row(Path(path), group, k, actions, analysis)
             if path in retained:
-                require(not eligibility(dep), f"non-cacheable retained object {k}")
+                require(not eligibility(dep, outputs[k]["observed"] if analysis else None),
+                        f"ineligible retained result {k}")
             visit(k, dep)
     for k, check in checks.items():
         again = batch.collect(folder, "solo-"+k, [k], actions, compiler, settings, visitor=visit, solo=True)
@@ -317,18 +336,19 @@ def run(options):
     live.seen = {name: live.seen[name] for name in current}
     barrier = live.barrier()
     require(sdk == f.installation(compiler), "toolchain changed during the run")
-    changes = {k: f.difference(old[k]["observed"] if k in old else None, out["observed"])
+    compare = f.completion_difference if analysis else f.difference
+    changes = {k: compare(old[k]["observed"] if k in old else None, out["observed"])
                for k, out in outputs.items()}
-    work = totals(batches, checks, retained)
-    report = dict(schema=SCHEMA, status="passed", reusable=False, directory=str(folder), tool=sdk,
+    work = totals(batches, checks, retained, options.mode)
+    report = dict(schema=CHECKS if analysis else SCHEMA, status="passed", reusable=False, directory=str(folder), tool=sdk,
                   inventorySha256=batch.INVENTORY, selection=list(actions), settings=settings,
                   environment=batch.ENV, previousSha256=options.previous_sha256, reasons=reasons,
                   differences=changes, frozenComparison=batch.frozen(actions, outputs), barrier=barrier,
-                  batches=batches, retained=retained, artifacts=references(groups), solo=checks,
+                  batches=batches, retained=retained, artifacts=references(groups, analysis), solo=checks,
                   work=work, executionAndValidationNs=time.monotonic_ns()-start)
-    bindings(folder, report, actions)
+    bindings(folder, report, actions, options.mode)
     data = f.encode(report)+b"\n"
-    require(len(data) <= 64*f.MIB, "object build receipt budget exceeded")
+    require(len(data) <= 64*f.MIB, "build receipt budget exceeded")
     pending = folder/"receipt.pending"
     with pending.open("xb") as stream:
         stream.write(data)

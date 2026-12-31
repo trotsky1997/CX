@@ -268,6 +268,32 @@ def analysis(data, source):
     return dep, result
 
 
+def completion(data, source):
+    """A successful whole check may be replayed only in the identical context.
+
+    Keep the embedded v1 inputs non-cacheable. The semantic report remains
+    observational even if a complete syntax-only invocation has succeeded.
+    """
+    require(set(data) == {"schema", "scope", "complete", "eligible", "observation"} and
+            data["schema"] == "cxc.native-analysis-completion.v1" and
+            data["scope"] == "identical-context-only" and data["complete"] is True and
+            type(data["eligible"]) is bool, "invalid analysis completion")
+    dep, observed = analysis(data["observation"], source)
+    require(not data["eligible"] or not (dep["volatileTime"] or dep["resourceEmbed"]),
+            "volatile or embedded analysis cannot authorize reuse")
+    observed["completionEligible"] = data["eligible"]
+    return dep, observed
+
+
+def completion_difference(old, new):
+    """Compare observed bytes; never infer an interface from a sample."""
+    if old is None:
+        return ["no-comparison"]
+    fields = ("dependency", "diagnostics", "semantic", "declaration")
+    delta = [field for field in fields if new[field+"Sha256"] != old[field+"Sha256"]]
+    return delta or ["unchanged-observations"]
+
+
 def difference(old, new):
     if old is None:
         return ["no-comparison"]

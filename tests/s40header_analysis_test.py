@@ -380,12 +380,20 @@ class Production(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cli.compare(solo["outputs"][key], changed)
 
-
     @unittest.skipUnless(os.getenv("S40HEADER_BATCH") and os.getenv("S40HEADER_CXC") and
                          os.getenv("S40HEADER_SCRATCH"), "use the original Linux installation")
     def test_compile_reuse(self):
+        self.live_reuse("compile", "S40HEADER_SCRATCH")
+
+    @unittest.skipUnless(os.getenv("S40HEADER_BATCH") and os.getenv("S40HEADER_CXC") and
+                         os.getenv("S40HEADER_ANALYSIS_SCRATCH"), "use the completion-capable Linux installation")
+    def test_analysis_reuse(self):
+        self.live_reuse("analysis", "S40HEADER_ANALYSIS_SCRATCH")
+
+    def live_reuse(self, mode, scratch):
         """Run only five production TUs. Edit private byte copies, never the original graph."""
-        root = Path(os.environ["S40HEADER_SCRATCH"]).absolute()
+        analysis = mode == "analysis"
+        root = Path(os.environ[scratch]).absolute()
         root.mkdir()
         ws = root/"workspace"
         ws.mkdir()
@@ -422,12 +430,16 @@ class Production(unittest.TestCase):
                     copied[rel] = item["sha256"]
         (root/"copies.json").write_bytes(f.encode({str(k): v for k, v in copied.items()}))
         command = [sys.executable, "-B", str(Path(cli.__file__).resolve()), "--inventory", str(self.inventory),
-                   "--compiler", os.environ["S40HEADER_CXC"], "--units", *keys, "--mode", "compile",
-                   "--workspace", "x1="+str(ws), "--allow-source-edits", "--reuse-objects"]
+                   "--compiler", os.environ["S40HEADER_CXC"], "--units", *keys, "--mode", mode,
+                   "--workspace", "x1="+str(ws), "--allow-source-edits",
+                   "--reuse-analyses" if analysis else "--reuse-objects"]
         proofs = {}
 
         def invoke(name, old=None, fresh=None, *, audit=False, failure=False):
             args = list(command)
+            compare = analysis and name == "cold"
+            if compare:
+                args += ["--verify-solo", keys[1]]
             target = root/name
             if old:
                 args += ["--previous", str(root/old/"receipt.json"), "--previous-sha256", proofs[old]]
@@ -447,8 +459,9 @@ class Production(unittest.TestCase):
                 return
             proofs[name] = summary["receiptSha256"]
             result = f.decode(f.blob(target/"receipt.json", expected=proofs[name]))
-            self.assertEqual(result["work"]["freshCompiles"], len(fresh), result["reasons"])
-            self.assertEqual(result["work"]["reusedObjects"], len(keys)-len(fresh))
+            actual = result["work"]["freshAnalyses" if analysis else "freshCompiles"]
+            self.assertEqual(actual, len(fresh)+int(compare), result["reasons"])
+            self.assertEqual(result["work"]["reusedAnalyses" if analysis else "reusedObjects"], len(keys)-len(fresh))
             self.assertEqual(result["work"]["requested"], len(keys))
             self.assertEqual({k for k, why in result["reasons"].items() if why}, set(fresh))
             self.assertEqual(bool(result["work"]["driverInvocations"]), bool(fresh))
@@ -474,21 +487,20 @@ class Production(unittest.TestCase):
             b"v.size()<=4096", b"v.size()<=CX_H2_LIMIT", 1))
         body = invoke("body", "warm", [key])
         self.assertEqual(body["reasons"][key], ["source-content"])
-        self.assertIn("object", body["differences"][key])
+        self.assertIn("dependency" if analysis else "object", body["differences"][key])
         with (ws/"src/cps.hpp").open("ab") as stream:
             stream.write(b"\n#define CX_H2_LIMIT 4094\n")
         header = invoke("header", "body", keys[:3])
         for k in keys[:3]:
             self.assertEqual(header["reasons"][k], ["dependency-content"])
-        self.assertIn("object", header["differences"][key])
+        self.assertIn("dependency" if analysis else "object", header["differences"][key])
         (ws/"src/cx_h2_override.hpp").write_bytes(b"#undef CX_H2_LIMIT\n#define CX_H2_LIMIT 4093\n")
         shadow = invoke("shadow", "header", [key])
         self.assertEqual(shadow["reasons"][key], ["new-shadow"])
-        self.assertIn("object", shadow["differences"][key])
+        self.assertIn("dependency" if analysis else "object", shadow["differences"][key])
 
-        # Damage only a private newly produced diagnostic. Restore it even
-        # when the rejection check fails, so that all original bytes survive.
-        diagnostic = Path(shadow["artifacts"][key]["diagnostics"])
+        # Damage one private material. Restore the original even on failure.
+        diagnostic = Path(shadow["artifacts"][key]["analysis" if analysis else "diagnostics"])
         self.assertTrue(diagnostic.is_relative_to(root/"shadow"))
         saved = diagnostic.read_bytes()
         try:
@@ -503,39 +515,94 @@ class Production(unittest.TestCase):
         clean = invoke("clean", fresh=keys)
         for k in keys:
             old, new = mixed["artifacts"][k], clean["artifacts"][k]
+            if analysis:
+                self.assertEqual(f.blob(Path(old["analysis"])), f.blob(Path(new["analysis"])))
+                continue
             for part in ("object", "diagnostics"):
                 self.assertEqual(Path(old[part]).read_bytes(), Path(new[part]).read_bytes())
             a, b = (f.decode(f.blob(Path(ref["dependencies"]))) for ref in (old, new))
             self.assertEqual(a.pop("object"), old["object"])
             self.assertEqual(b.pop("object"), new["object"])
             self.assertEqual(a, b)
-
-
+        if not analysis:
+            return
+        live = source.read_bytes()
+        try:
+            source.write_bytes(live+b"\nint rejected(){ return not_declared_here; }\n")
+            (root/"rejected.cpp").write_bytes(source.read_bytes())
+            invoke("rejected", "mixed", failure=True)
+            self.assertIn(b"undeclared", (root/"rejected/batch-0.err").read_bytes())
+            source.write_bytes(live+b"\nconst char* time_observed(){ return __TIME__; }\n")
+            (root/"timed.cpp").write_bytes(source.read_bytes())
+            timed = invoke("timed", "mixed", [key])
+            envelope = f.decode(f.blob(Path(timed["artifacts"][key]["analysis"])))
+            self.assertIs(envelope["eligible"], False)
+            self.assertIs(envelope["observation"]["dependencies"]["volatileTime"], True)
+            timed_again = invoke("tick", "timed", [key])
+            self.assertEqual(timed_again["reasons"][key], ["not-eligible", "volatile-time"])
+        finally:
+            source.write_bytes(live)
+        invoke("restored", "mixed", [])
 
     @unittest.skipUnless(os.getenv("S40HEADER_REUSE"), "use the transported object reuse run")
     def test_compile_reuse_archive(self):
-        root = Path(os.environ["S40HEADER_REUSE"]).resolve()
+        self.reuse_archive("compile", "S40HEADER_REUSE")
+
+    @unittest.skipUnless(os.getenv("S40HEADER_CHECKS"), "use the transported completion run")
+    def test_analysis_reuse_archive(self):
+        self.reuse_archive("analysis", "S40HEADER_CHECKS")
+
+    def reuse_archive(self, mode, name):
+        analysis = mode == "analysis"
+        root = Path(os.environ[name]).resolve()
         order = [("cold", 5), ("warm", 0), ("body", 1), ("header", 3),
                  ("shadow", 1), ("recovered", 1), ("mixed", 0), ("clean", 5)]
-        previous = None
-        archived = {}
+        if analysis:
+            order += [("timed", 1), ("tick", 1), ("restored", 0)]
+        prior = None
+        digests, archived = {}, {}
         for label, count in order:
             digest = f.decode(f.blob(root/(label+".log")))["receiptSha256"]
             report = f.decode(f.blob(root/label/"receipt.json", expected=digest))
             archived[label] = report
-            self.assertEqual(report["previousSha256"], previous if label != "clean" else None)
-            previous = digest
-            self.assertEqual(report["work"]["freshCompiles"], count)
-            self.assertEqual(report["work"]["reusedObjects"], 5-count)
+            if label == "clean":
+                prior = None
+            if label in {"restored", "timed"}:
+                prior = digests["mixed"]
+            self.assertEqual(report["previousSha256"], prior)
+            digests[label] = prior = digest
+            extra = int(analysis and label == "cold")
+            self.assertEqual(report["work"]["freshAnalyses" if analysis else "freshCompiles"], count+extra)
+            self.assertEqual(report["work"]["reusedAnalyses" if analysis else "reusedObjects"], 5-count)
             frozen = cli.selection(self.inventory, report["selection"])
             actions = objects.relocate(frozen, report["settings"]["workspace"])
             origin = Path(report["directory"])
-            groups = objects.bindings(origin, report, actions)
+            groups = objects.bindings(origin, report, actions, mode)
+            if extra:
+                self.assertEqual(list(report["solo"]), ["x1-0498"])
+                solo = report["solo"]["x1-0498"]["outputs"]["x1-0498"]
+                f.blob(root/label/"solo-x1-0498/0.analysis.json", expected=solo["raw"]["analysis"])
+                self.assertEqual(solo["raw"], report["artifacts"]["x1-0498"]["sha256"])
             for path, group in groups.items():
                 folder = root/Path(path).relative_to(origin.parent)
-                objects.batch_proof(folder, group)
+                objects.batch_proof(folder, group, analysis)
                 for key, out in group["outputs"].items():
                     idx = group["keys"].index(key)
+                    if analysis:
+                        source = actions[key]["source"]
+                        dep, raw, obs = cli.result(folder, idx, source, True, completion=True)
+                        self.assertEqual(out, dict(raw=raw, observed=obs))
+                        self.assertIs(dep["cacheable"], False)
+                        timed = label in {"timed", "tick"} and key == "x1-0497"
+                        self.assertIs(obs["completionEligible"], not timed)
+                        expected = {"volatile-time", "not-eligible"} if timed else set()
+                        self.assertEqual(objects.eligibility(dep, obs), expected)
+                        self.assertFalse(set(report["differences"][key]) & {"interface", "implementation"})
+                        if timed:
+                            doc = f.decode(f.blob(folder/f"{idx}.analysis.json"))
+                            with self.assertRaises(ValueError):
+                                f.completion(dict(doc, eligible=True), source)
+                        continue
                     obj = f.blob(folder/f"{idx}.o", expected=out["raw"]["object"])
                     diag = f.decode(f.blob(folder/f"{idx}.diagnostics.json", expected=out["raw"]["diagnostics"]))
                     dep = f.decode(f.blob(folder/f"{idx}.deps.json", expected=out["raw"]["dependencies"]))
@@ -551,8 +618,25 @@ class Production(unittest.TestCase):
         self.assertEqual(archived["recovered"]["reasons"][key], ["invalid-material"])
         self.assertEqual([["dependency-content"]]*3, [r for r in archived["header"]["reasons"].values() if r])
         for k, ref in archived["mixed"]["artifacts"].items():
-            for part in ("object", "diagnostics"):
+            for part in (("analysis",) if analysis else ("object", "diagnostics")):
                 self.assertEqual(ref["sha256"][part], archived["clean"]["artifacts"][k]["sha256"][part])
+        if analysis:
+            self.assertFalse((root/"rejected/receipt.json").exists())
+            self.assertIn(b"undeclared", (root/"rejected/batch-0.err").read_bytes())
+            self.assertEqual(archived["tick"]["reasons"][key], ["not-eligible", "volatile-time"])
+            original = archived["mixed"]["artifacts"][key]["analysis"]
+            doc = f.decode(f.blob(root/Path(original).relative_to(origin.parent)))
+            source = actions[key]["source"]
+            with self.assertRaises(ValueError):
+                f.completion(doc["observation"], source)
+            for field, value in (("scope", "same-name"), ("schema", "cxc.native-analysis.v1"),
+                                 ("complete", False), ("eligible", 1), ("extra", True)):
+                with self.assertRaises(ValueError, msg=field):
+                    f.completion(dict(doc, **{field: value}), source)
+            self.assertIs(doc["observation"]["reusable"], False)
+            doc["observation"]["reusable"] = True
+            with self.assertRaises(ValueError):
+                f.completion(doc, source)
         self.assertTrue((root/"bad-proof.err").stat().st_size)
         self.assertEqual(f.decode(f.blob(root/"audit.log"))["freshActions"], 0)
         for field in ("macro", "cwd", "object", "order", "phase", "status", "member"):
@@ -563,18 +647,17 @@ class Production(unittest.TestCase):
             elif field == "cwd":
                 group["cwd"] = "/different"
             elif field == "object":
-                changed["artifacts"][key]["object"] += ".new"
+                changed["artifacts"][key]["analysis" if analysis else "object"] += ".new"
             elif field == "order":
                 group["argv"].reverse()
             elif field == "phase":
-                changed["settings"]["mode"] = "analysis"
+                changed["settings"]["mode"] = "compile" if analysis else "analysis"
             elif field == "status":
                 changed["status"] = "rejected"
             else:
                 group["outputs"].popitem()
             with self.assertRaises(ValueError, msg=field):
-                objects.bindings(Path(changed["directory"]), changed, actions)
-
+                objects.bindings(Path(changed["directory"]), changed, actions, mode)
 
 
 if __name__ == "__main__":

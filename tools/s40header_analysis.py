@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Schedule the frozen Linux Native workload. Analysis always runs afresh.
+"""Schedule the frozen Linux Native workload. New work runs by default.
 
-CXC can share prefixes within an invocation. Opt-in object builds also
-verify cacheable compile inputs and original outputs across invocations.
+CXC can share prefixes within an invocation. Opt-in builds also
+recheck compile materials or exact-context analysis completions.
 """
 from __future__ import annotations
 
@@ -109,6 +109,9 @@ def command(directory, keys, actions, compiler, settings, solo):
     args = prefix(keys[0], q, compiler, settings["defines"])
     files = [actions[k]["source"] for k in keys]
     analysis = settings["mode"] == "analysis"
+    if settings.get("completion"):
+        require(analysis, "analysis completion requires syntax-only")
+        args.append("--native-analysis-completion")
     if not solo:
         return [*args, "--native-header-batch="+str(directory), "-fsyntax-only" if analysis else "-c", *files]
     require(len(files) == 1, "separate comparison must be one action")
@@ -118,11 +121,12 @@ def command(directory, keys, actions, compiler, settings, solo):
             f"--dependency-facts={directory}/0.deps.json", "-c", *files, "-o", f"{directory}/0.o"]
 
 
-def result(directory, index, source, analysis):
+def result(directory, index, source, analysis, *, completion=False):
     stem = directory/str(index)
     if analysis:
         raw = f.blob(stem.with_suffix(".analysis.json"))
-        dep, observed = f.analysis(f.decode(raw), source)
+        parse = f.completion if completion else f.analysis
+        dep, observed = parse(f.decode(raw), source)
         return dep, dict(analysis=f.inputs.digest(raw)), observed
 
     obj = stem.with_suffix(".o")
@@ -171,7 +175,8 @@ def collect(folder, group, keys, actions, compiler, settings, *, visitor, solo=F
     suffixes = (".analysis.json",) if analysis else (".o", ".diagnostics.json", ".deps.json")
     for i, key in enumerate(keys):
         names.update(str(i)+suffix for suffix in suffixes)
-        dep, raw, observed = result(directory, i, actions[key]["source"], analysis)
+        dep, raw, observed = result(directory, i, actions[key]["source"], analysis,
+                                    completion=settings.get("completion", False))
         require(settings["sourceEdits"] or observed["sourceSha256"] == actions[key]["sha"],
                 "unapproved source edit")
         record["outputs"][key] = dict(raw=raw, observed=observed)
@@ -367,21 +372,26 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--define", action="append", default=[], help="additional explicit macro")
     parser.add_argument("--allow-source-edits", action="store_true")
-    parser.add_argument("--reuse-objects", action="store_true",
-                        help="compile only, retain verified cacheable objects from a pinned build")
+    reuse = parser.add_mutually_exclusive_group()
+    reuse.add_argument("--reuse-objects", action="store_true",
+                       help="compile only, retain verified cacheable objects from a pinned build")
+    reuse.add_argument("--reuse-analyses", action="store_true",
+                       help="analysis only, require complete check receipts for identical-context replay")
     parser.add_argument("--workspace", action="append", default=[], metavar="GRAPH=PATH",
-                        help="with --reuse-objects, relocate x1 or n2 to a physical workspace")
+                        help="in explicit reuse modes, relocate x1 or n2 to a physical workspace")
     parser.add_argument("--verify-solo", nargs="+", metavar="ACTION", help="also run these actions independently")
     parser.add_argument("--previous", type=Path, help="receipt.json from a successful run")
     parser.add_argument("--previous-sha256", help="separately retained receipt digest")
     args = parser.parse_args()
     if ((args.previous is None) != (args.previous_sha256 is None)) or (args.audit_only and not args.previous):
         parser.error("provide --previous and --previous-sha256 together, required for --audit-only")
-    if args.workspace and not args.reuse_objects:
-        parser.error("--workspace requires --reuse-objects")
+    if args.workspace and not (args.reuse_objects or args.reuse_analyses):
+        parser.error("--workspace requires an explicit reuse mode")
     execute = run
-    if args.reuse_objects:
-        if args.mode != "compile":
+    if args.reuse_objects or args.reuse_analyses:
+        if args.reuse_analyses and args.mode != "analysis":
+            parser.error("--reuse-analyses only admits analysis actions")
+        if args.reuse_objects and args.mode != "compile":
             parser.error("--reuse-objects only admits compile actions")
         if __package__:
             from . import s40header_analysis_objects

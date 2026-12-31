@@ -125,3 +125,34 @@ Linux 首次实跑逐字节复制了 13 个 CX 输入到隔离工作树。两项
 | 干净对照 | 5 | 0 | `cold` |
 
 诊断损坏时只读审计拒绝，修复后的多代集合通过只读审计。全部五项与干净结果的对象和诊断逐字节相同，依赖仅各自绑定的输出路径不同。实际核验末态有 221 个文件路径和 1,755 个未命中路径。归档回放复核各生产收据与七种错误绑定。首次实跑后增加了跨嵌套根的父目录检查、损坏批次的差异隔离和内部编译模式断言。本例验证失效分层。H3 提速测量另行开展。
+
+## 复用上下文完全一致的分析结论
+
+需要支持 `--native-analysis-completion` 的 CXC。只在 `--mode analysis --reuse-analyses` 时请求此开关。CXC 完成普通 Linux CPU C++29 的实际语法和语义检查后，在原始观察外写出 `cxc.native-analysis-completion.v1`。只有 `scope=identical-context-only`、`complete=true`、`eligible=true` 且通过上述整套实物验证的单元才可命中。涉及时间或嵌入资源的报告不获得本项复用权限。
+
+```bash
+analyse=("${base[@]}" --mode analysis --reuse-analyses)
+"${analyse[@]}" --directory "$OUT/check-first"
+# 保存该次 stdout 的 receiptSha256 作为 CHECK_SHA
+"${analyse[@]}" --directory "$OUT/check-next" \
+    --previous "$OUT/check-first/receipt.json" --previous-sha256 "$CHECK_SHA"
+```
+
+`cx.s40header-analysis-build.v1` 的 `artifacts` 逐单元指向原始完整分析文件，绑定其全部字节。外层完成证明和嵌套的诊断、依赖及语义观察必须一起存在。历史 `cxc.native-analysis.v1` 单件没有授权，嵌套时仍要求 `reusable=false` 和 `dependencies.cacheable=false`。已有命中仍须重查内容、别名、生成输入、缺失候选、工具及命令行。实物失效即重新检查，任何检查失败都不签发新收据。
+
+`work.freshAnalyses` 包括单独指定的额外对照，`work.reusedAnalyses` 只计本次通过核验的旧结论。`differences` 只对比实际记录的部分，例如依赖、诊断或声明观察的摘要。模板和声明抽样可能截断。抽样相同无法证明接口不变，抽样不同也无法判定接口已变。判断是否重新分析的依据只来自完整检查证明、实物和上下文。
+
+### 分析对照
+
+```bash
+S40HEADER_ACTIONS="$INVENTORY" S40HEADER_CXC="$NEW_CXC" S40HEADER_BATCH="$OUT" \
+    S40HEADER_ANALYSIS_SCRATCH="$OUT/checks" \
+    python3 -B tests/s40header_analysis_test.py Production.test_analysis_reuse -v
+
+S40HEADER_ACTIONS="$INVENTORY" S40HEADER_CHECKS="$OUT/checks" \
+    python3 -B tests/s40header_analysis_test.py Production.test_analysis_reuse_archive -v
+```
+
+Linux 实测驱动 SHA-256 为 `b0620a9b7d10c1c0f3b81e724854643dd681844e32b2639cb59913e37089bc26`。使用前表同一组编辑和五个动作，八步的新分析数依次为 5、0、1、3、1、1、0、5。首轮另有一项独立对照，原始字节一致。损坏本次新产出的一个分析文件，审计拒绝，只有该项重算。多代保留的五份完整分析文件与相同末态的干净结果逐字节一致。
+
+另外，加入未声明名称触发真实语义错误，该轮没有成功收据。使用 `__TIME__` 的单元连续两轮均重新分析，第二轮的原因是 `not-eligible`、`volatile-time`。恢复输入后重查此前可信的五个动作，全部通过且没有发起新分析。多代复验和干净对照收据摘要分别为 `0de0f73d2b6680b5dc413e9bce7796a67d4afb659fb3bf1b6c0a19630dd6cd4d` 与 `43a4edff49dcb28895b6da4c08c1d9959a40b13008b232ffe570cf6840c6f243`。
