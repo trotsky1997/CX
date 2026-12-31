@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "cx.hpp"
+#include "document.hpp"
 #include "editor_cli.hpp"
 #include "editor_semantic_delta.hpp"
-#include <istream>
-#include <ostream>
-#include <optional>
+#include "filesystem.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iosfwd>
+#include <memory>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <utility>
+
 namespace cx::editor {
 struct RpcFault : std::runtime_error {
     int code;

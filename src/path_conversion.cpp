@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx.hpp"
+#include "document.hpp"
+#include "filesystem.hpp"
+#include <string_view>
 
 namespace cx {
 string u8(const Path &p) {

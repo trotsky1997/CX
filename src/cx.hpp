@@ -1,11 +1,10 @@
 #pragma once
-#include <cx/json_profile.hpp>
+#include "document.hpp"
 #include "filesystem.hpp"
 #include "machine.hpp"
 #include <map>
 #include <memory>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -15,29 +14,13 @@ inline constexpr char path_separator = ';';
 #else
 inline constexpr char path_separator = ':';
 #endif
-using Path = fs::path;
-using Json = nlohmann::json;
-using Strings = std::vector<std::string>;
-using std::string;
 
 namespace internal {
-struct Failure : std::runtime_error {
-    string code;
-    Json evidence, diagnostics;
-    Failure(string id, const string &msg) : std::runtime_error(msg), code(std::move(id)) {}
-};
 struct ProcessResult {
     int status;
     string out, err;
 };
 } // namespace internal
-[[noreturn]] inline void fail(const string &id, const string &message) {
-    throw internal::Failure(id, message);
-}
-string u8(const Path &);
-Path path(const string &);
-string trim(string);
-string join(const Strings &, const string &);
 string env(const char *);
 string read(const Path &);
 void write(const Path &, const string &);
@@ -51,8 +34,6 @@ Path tool(const string &);
 std::wstring win_command_line(const Path &, const Strings &);
 void windows_environment();
 #endif
-bool inside(const Path &parent, const Path &candidate);
-Path local(const Path &base, const string &relative, const string &field);
 struct Temp {
     Path dir;
     Temp();

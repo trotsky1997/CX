@@ -2,6 +2,7 @@
 #include "msvc_link_argument_roles.hpp"
 
 #include <string_view>
+#include <utility>
 
 namespace cx::msvc {
 namespace {

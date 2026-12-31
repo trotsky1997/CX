@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "msvc_config_material_roles.hpp"
+#include "filesystem.hpp"
 #include <algorithm>
 #include <map>
 #include <set>

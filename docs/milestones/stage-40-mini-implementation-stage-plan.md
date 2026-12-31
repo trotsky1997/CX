@@ -1,6 +1,6 @@
 # S40 mini-implementation-stage-plan · 16 个可证实的内部交付单元
 
-**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别以 10 倍提速为目标。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
+**2026-12-31 执行顺序**　[S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](stage-40header-header-scalability.md) 随后治理头文件增长，保留编译与分析的正确性复核。再由 [S40strict](stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
 
 S40 的 15 项普通 Native 交付已验收。全图 Strict 证明 M09 单列到 S40strict。对应 [G0–G6](stage-40-mini-roadmap.md) 及[S40 双仓联合验收单](stage-40-native-joint-receipt.md)。下文保留早期排期和活动记录。
 

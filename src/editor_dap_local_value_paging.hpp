@@ -2,7 +2,7 @@
 #pragma once
 
 #include "cxdbg_values.hpp"
-#include "cx.hpp"
+#include "document.hpp"
 #include <cstdint>
 #include <optional>
 #include <vector>

@@ -384,7 +384,7 @@ public:
         saved=saved&&cache.commit();
         auto incremental=native_incremental_work("ordinary-native",compiled,compiled,reused,linked.linked,0,saved);
         incremental["archiveActions"]=archives;
-        incremental["cacheWork"]=cache.work();
+        cache.append_work(incremental);
         Json data={{"schema",1},{"compiler",cc.data()},{"plan",plan.data()},
                    {"status",linked.linked?"linked":"reused"},{"nativePackageMode","ordinary-native"},
                    {"bootstrapStage","S40"},{"deferredSafety",abi.deferred},{"abiInputs",abi.inputs},

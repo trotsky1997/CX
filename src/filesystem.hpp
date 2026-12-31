@@ -1,14 +1,16 @@
 #pragma once
 #include <filesystem>
-#include <iterator>
-#include <memory>
-#include <system_error>
+#include <string>
 
 #ifndef _WIN32
 namespace cx {
 namespace fs = std::filesystem;
 }
 #else
+#include <iterator>
+#include <memory>
+#include <system_error>
+
 namespace cx::fs {
 using namespace std::filesystem;
 // The MinGW implementation may identify junctions and file symlinks as
@@ -131,3 +133,11 @@ class recursive_directory_iterator {
 };
 } // namespace cx::fs
 #endif
+
+namespace cx {
+using Path = fs::path;
+std::string u8(const Path &);
+Path path(const std::string &);
+bool inside(const Path &parent, const Path &candidate);
+Path local(const Path &base, const std::string &relative, const std::string &field);
+} // namespace cx

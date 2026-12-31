@@ -2,10 +2,10 @@
 #include "cps_pkgconfig_export.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace cx::cps {
@@ -76,12 +76,6 @@ string format_path(std::string_view spelling, const PkgConfigExportOptions& opti
         rendered = normalize_separators(path.lexically_normal().string());
     }
     return escape_value(rendered);
-}
-
-bool has_whitespace(std::string_view value) {
-    return std::any_of(value.begin(), value.end(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    });
 }
 
 string compile_tokens(const Usage& usage, const PkgConfigExportOptions& options) {

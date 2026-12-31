@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cps.hpp"
+#include "cps_values.hpp"
 
 namespace cx::cps {
 namespace {

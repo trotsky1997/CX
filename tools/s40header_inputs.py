@@ -270,8 +270,10 @@ class Index:
                 alias = len(self.paths)
                 self.paths[path] = key, alias
                 record["names"].append(path)
-                self.tables.add("aliases", self.graph, alias, record["id"], path,
-                                *classify(path, self.root, self.sdk, self.external))
+                component, location = classify(path, self.root, self.sdk, self.external)
+                require(record.setdefault("component", component) == component,
+                        f"one identity cannot be charged to two components: {path}")
+                self.tables.add("aliases", self.graph, alias, record["id"], path, component, location)
             ident, alias = self.paths[path]
             require(ident == key, f"path changed identity: {path}")
             record["tus"].add(tu)

@@ -2,6 +2,11 @@
 #include "cps_relocatable_install_paths.hpp"
 
 #include <filesystem>
+#include <utility>
+#ifdef _WIN32
+#include <algorithm>
+#include <cwctype>
+#endif
 #include <string>
 #include <system_error>
 

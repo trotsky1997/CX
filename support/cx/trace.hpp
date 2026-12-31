@@ -39,7 +39,15 @@ template <std::size_t N = 64> struct trace {
         s.length = label.size();
         for (std::size_t i = 0; i < s.length; ++i)
             s.name[i] = label[i];
+#if __cplusplus >= 202302L
+        if consteval {
+            s.in_constant_evaluation = true;
+        } else {
+            s.in_constant_evaluation = false;
+        }
+#else
         s.in_constant_evaluation = std::is_constant_evaluated();
+#endif
         if constexpr (std::is_floating_point_v<T>) {
             s.kind = step_kind::floating;
             s.floating_value = static_cast<double>(value);

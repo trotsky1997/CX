@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "cx.hpp"
 #include "editor_protocol.hpp"
 namespace cx::editor {
 Session cxtsp_session(const Options&);
