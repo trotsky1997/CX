@@ -75,3 +75,13 @@ production launch mechanism was unchanged.
   and object headers. Fixture objects are never executed. The action counts
   here come from the reports. Separate syscall-trace and full inventory
   tests retain their own acceptance requirements.
+
+## Platform v2 recheck
+
+SDKs four and five produced byte-identical 582,040-byte executables
+(`35b865444a3f9a0fee50ce2f3b61cc2f590d1fa15acda318041e5aedb6c52581`).
+The fifth SDK repeated the eight-unit build, both contracts and all
+seventeen task and view checks. Pairing an older consumer with v2,
+pairing the new consumer with v1, and changing just the v2 platform scope
+to v1 each returned 10. The packaged standalone command requires the new
+selected runtime contract.

@@ -13,7 +13,8 @@ output = "native-manifest-overlay"
 sources = ["tests/native_manifest_overlay_schema.cpp", "src/manifest.cpp", "src/manifest_parse.cpp", "src/toml.cpp",
     "src/native_toml_source.cpp", "src/native_toml_lexer.cpp", "src/native_toml_scalar.cpp",
     "src/native_toml_tree.cpp", "src/native_toml_parser_internal.cpp", "src/native_toml_value.cpp",
-    "src/native_toml_parser.cpp", "src/system.cpp", "src/system_primitives.cpp", "src/path_conversion.cpp", "src/project_machine.cpp"]
+    "src/native_toml_parser.cpp", "src/system.cpp", "src/system_primitives.cpp",
+    "src/text_primitives.cpp", "src/path_conversion.cpp", "src/project_machine.cpp"]
 [native.common]
 includes = ["src", "support", "third_party/include"]
 defines = ["CX_EMBED_SCHEMA"]

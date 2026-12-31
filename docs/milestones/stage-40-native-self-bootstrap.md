@@ -1580,3 +1580,49 @@ compiler. These counts are separate from the required Native actions.
 G1 remains open. The two complete toolchains have no verified Native
 Strict self-bootstrap generation. Formal releases remain 39/67. No later
 stage or release is claimed.
+
+## S40 G1 · Installed platform v2, checked declarations and Native diagnostics (2026-12-31)
+
+The fifth Linux x86-64 maintenance build used the same Make production
+boundary. After the fourth build, five objects changed. The linker read
+718 distinct objects. The selected installer accepted 154 files totaling
+40,837,410 bytes. The installed driver SHA-256 is
+`0a5c26ddf961e76aa2d50e0d88d5e7fc844fee169e3cf03c667cd8ad20fafda2`.
+The driver passed relocation tests. The host maintenance build remains C0.
+
+* The installed ordinary Native test set covered 13 suites and 123
+  successful compilations of 104 distinct sources including 70 production
+  files. It produced 35 validated internal links. The runs include repeated
+  source actions in separate suites. They are not a complete project DAG.
+  The entry objects for CX, CXC and CPPgm were 2,378,280, 887,304 and
+  1,063,104 bytes. Thirteen CX and 42 CXC/CPPgm imports matched the tested
+  providers. The authored CX root now declares 631 unique sources. Its
+  seven new TOML units and three text and diagnostic units are present.
+  A fresh canonical project inventory is still required.
+* The driver now retains regular output inodes through the explicit v2
+  platform API. Two Native targets covered commit, rollback, recovery and
+  failure controls. The real C0 module-batch test passed eleven actions.
+  The platform and phase-clock trace tests passed in an x86-64 Linux guest.
+  The full driver translation unit next needs the selected `<fstream>` header.
+  The Native LowIR definition store matched the hosted writer on 2,097,405
+  bytes in each order and reported failed first spills. Full writer linkage
+  still needs the formatting operations in `lowir/literals.cpp`.
+* CX linked and ran the production message, safety and linker diagnostic
+  paths. The hosted differential tests matched 2,917 message inputs and
+  7,330 rule inputs byte for byte. The standalone strict command passed its
+  two contracts, nine tasks, two invalid requests and six historical views.
+  It still reports fullStrict=false and finalAdmission=false.
+* The checker now recognizes the narrow uninstantiated empty-list probe.
+  The ordinary analyzer also applies the C++20 user-declared constructor
+  rule. Five suites covered 167 Strict compilations (15 accepted, 149
+  targeted refusals and three complete utility-header refusals), 17
+  ordinary compilations (nine accepted and eight targeted refusals) and
+  eleven Linux targets returning 42. These counts are separate from the
+  13-suite ordinary test set.
+* The complete utility header now has one Strict refusal at the pair
+  template. Full-source Strict first refused `utility_core.hpp:68` for CX
+  and CPPgm and `char_traits_core.hpp:13` for CXC. All three recorded 64
+  diagnostics each and emitted no object. Neither class is exempted.
+
+G1 remains open. No N1, N2, X1, full-project self-use or S40 release has
+been verified. The released count remains 39/67.

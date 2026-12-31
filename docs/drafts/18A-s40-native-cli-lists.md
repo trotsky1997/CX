@@ -72,3 +72,7 @@ Mac 上 14 个 CLI 测试和两个目录测试在地址与未定义行为检查�
 
 Strict 实际入口仍从 utility_core.hpp 第 61 行拒绝。独立命令与真实编译器的执行见
 [Strict 命令实测](18A-s40-current-native-strict-command.md)。完整 CX 尚未链接。
+
+第五版 C0 使用 `native-linux-platform-paths-v2`，普通 Native 再次通过上述九项。
+main.o 仍为 2,378,280 字节，192 个输入。Strict 现已证明第 61 行的受限声明，
+完整入口的首个拒绝移到第 68 行的 pair 类模板，未产生 Strict 对象。

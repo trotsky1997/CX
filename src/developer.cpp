@@ -9,7 +9,6 @@
 #include "sdk.hpp"
 #include "inputs.hpp"
 #include <cerrno>
-#include <charconv>
 #include <memory>
 #ifdef _WIN32
 #include "windows.hpp"
@@ -22,7 +21,6 @@
 #include <csignal>
 #include <regex>
 #include "safety.hpp"
-#include <sstream>
 #include <thread>
 #ifndef _WIN32
 #include <sys/prctl.h>
@@ -147,50 +145,6 @@ Strings forward(const Options &o, const string &cmd) {
     return args;
 }
 namespace {
-Json parse_messages(const string &messages) {
-    std::istringstream stream(messages);
-    string line;
-    Json rows = Json::array();
-    static const std::regex diagnostic(
-        R"(^(.+):([0-9]+):([0-9]+): (fatal error|error|warning|note): (.*)$)");
-    // Native CXC emits ERROR: path:line:column: message rather than
-    // a GNU-style location followed by the severity.
-    static const std::regex native_error(R"(^ERROR: (.+):([0-9]+):([0-9]+): (.+)$)");
-    static const std::regex code(R"(\[(-W[^\]]+)\]$)");
-    while (std::getline(stream, line)) {
-        if (line.ends_with('\r'))
-            line.pop_back();
-        std::smatch m, rule;
-        // Keep the std::regex diagnostic path bounded for generated source lines.
-        if (line.size() > 8192)
-            line.resize(8192);
-        if (std::regex_match(line, m, diagnostic)) {
-            string text = m[5].str();
-            string kind = std::regex_search(text, rule, code) ? rule[1].str() : "compiler";
-            rows.push_back({{"source", m[1].str()},
-                            {"line", std::stoi(m[2])},
-                            {"column", std::stoi(m[3])},
-                            {"severity", m[4].str()},
-                            {"message", text},
-                            {"code", kind}});
-        } else if (std::regex_match(line, m, native_error)) {
-            auto coordinate = [](const string& digits, int& value) {
-                const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-                return parsed.ec == std::errc{} && parsed.ptr == digits.data() + digits.size() && value > 0;
-            };
-            int row = 0, column = 0;
-            if (coordinate(m[2].str(), row) && coordinate(m[3].str(), column))
-                rows.push_back({{"source", m[1].str()}, {"line", row}, {"column", column},
-                                {"severity", "error"}, {"message", m[4].str()}, {"code", "compiler"}});
-        } else if (line.starts_with("fix-it:") && !rows.empty())
-            rows.back()["fixits"].push_back(line.substr(7));
-        else if (line.starts_with("cx[") && !line.starts_with("cx[compiler]"))
-            rows.push_back({{"severity", "error"},
-                            {"message", line},
-                            {"code", line.substr(3, line.find(']') - 3)}});
-    }
-    return rows;
-}
 volatile std::sig_atomic_t stopping = 0, toggle_hold = 0, retry_requested = 0;
 void signal_stop(int) { stopping = 1; }
 #ifndef _WIN32
@@ -582,11 +536,6 @@ struct Session {
     }
 };
 } // namespace
-Json compiler_messages(const string &output) {
-    Json rows = parse_messages(output);
-    annotate_safety(rows);
-    return rows;
-}
 int diagnose(const Options &opt) {
     if (opt.command == "ci")
         return ci_run(opt);

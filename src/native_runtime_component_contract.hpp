@@ -16,7 +16,7 @@ inline constexpr NativeScopedRuntimeComponent native_scoped_runtime_components[]
     {"freestanding-string","native-freestanding-char-string-headers","native-owned-char-string-v1","string",nullptr,nullptr,0},
     {"freestanding-functional","native-freestanding-functional-runtime","native-bounded-functional-v1","functional","libcxrt-functional.a","Functional",1},
     {"freestanding-vector","native-freestanding-finite-vector-headers","native-finite-vector-v1","vector",nullptr,nullptr,0},
-    {"freestanding-platform","native-freestanding-linux-platform-runtime","native-linux-platform-paths-v1","platform","libcxrt-platform.a","Platform",2},
+    {"freestanding-platform","native-freestanding-linux-platform-runtime","native-linux-platform-paths-v2","platform","libcxrt-platform.a","Platform",2},
     {"freestanding-process","native-freestanding-pinned-process-runtime","native-pinned-sibling-process-v1","process","libcxrt-process.a","Process",1},
     {"freestanding-memory","native-freestanding-allocation-runtime","native-selected-allocation-v1","memory","libcxrt-memory.a","Memory",1},
     {"freestanding-stdexcept","native-freestanding-stdexcept-runtime","native-finite-stdexcept-v1","stdexcept","libcxrt-stdexcept.a","Stdexcept",1},
