@@ -76,8 +76,7 @@ int main(int argc, char **argv) {
     for (int i = 2; i < argc; ++i) {
         Json row = {{"path", argv[i]}};
         try {
-            auto value = run(op, path(argv[i]));
-            row["result"] = std::move(value);
+            row["result"] = run(op, path(argv[i]));
         } catch (const ManifestProblem &error) {
             row["error"] = error.diagnostic;
             success = false;

@@ -10,7 +10,8 @@ alias in the same snapshot and projected in both directions.
 ## Reproduce
 
 Run from a CX checkout with Python 3.11 or newer, a hosted Linux C++23
-compiler and an installed Native CXC SDK in `SDK`. Allow space in the
+compiler and an installed Native CXC SDK in `SDK` with right-hand-side
+assignment sequencing support. Allow space in the
 temporary directory for the directory budget probe, which creates and
 removes 65,537 entries.
 
@@ -89,3 +90,18 @@ Both compiled on hosted Linux. Their first SDK6c blockers were
 The focused link uses the actual providers needed by the loader.
 A whole-package build, complete CX command, Strict and self-bootstrap
 still require separate verification.
+
+## Assignment sequencing requirement
+
+The driver assigns the result directly with
+`row["result"] = run(op, path(argv[i]))`. If the right-hand side throws,
+the JSON index operation must never insert a null result. The comparison
+checks that each record contains exactly one of `result` and `error`.
+
+SDK6c evaluated the index first. It passed the figures above only with
+an intermediate local variable. The first verified compiler with direct
+assignment was the installed RHS candidate with driver SHA-256
+`8c96fd4f5f770a2dd3dab60e59c95d895e0e655818493b58a889da5c52eccbe2`.
+A clean rebuild with that compiler reproduced the entire comparison,
+including the 17 schema refusals. Earlier compilers should fail the
+direct-assignment check.
