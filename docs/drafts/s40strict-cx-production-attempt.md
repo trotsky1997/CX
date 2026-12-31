@@ -96,3 +96,9 @@ python3 -B tests/s40strict_replay_test.py --directory "$DIAG"
 [CXC `9bcb50c1`](https://github.com/trotsky1997/CXC/commit/9bcb50c15e30dd6186cb64611007c549726e1cdf) 的 3,900 个开发驱动输入与提交一致。Linux 驱动 SHA-256 为 `9f25ab71d8f55091cd27809df9539cc1dbf9e8b7099123619766d0834b1bc10d`。单独回放同一 `tu/cx-analyzer/support/cx/analyzer/context.cpp` 后，`<ranges>` 的端点与借用声明已越过，首条拒绝转至 `algorithm:100:1` 的类声明。返回 1，64 条诊断，无可用对象。独立读回核对了相同的动作摘要 `e9a2f30441aa625e20d60539237326ed7dbb91bd7851c39a54bc67ed90a49071`。其余 957 个动作没有在此回放中执行。
 
 安装版 SDK 的范围声明另有 5 组普通与 Strict 对照、48 个普通可编译拒例。分配器前置声明与定义按两种包含顺序组合验证了 7 组正例和 13 组拒例。实际执行范围操作和所有权转移仍需独立证明。
+
+## 范围算法声明
+
+[CXC `27e861e8`](https://github.com/trotsky1997/CXC/commit/27e861e83a7fec1ce9414f08ee4ed898c9ad0f5f) 的 3,913 个开发驱动输入与提交匹配，Linux 驱动 SHA-256 为 `39db3ef93647136bd6c9e0a28ce3b63a9cb23dae6acaf1d68a31518d7551683b`。在同一动作及同一摘要上，`<algorithm>` 已越过，首条拒绝转至 `cx/functional_core.hpp:10:10` 的模板参数。返回 1，共 64 条诊断，独立读回通过。此回放仍只有一个动作，未生成合格对象。
+
+安装版 `<algorithm>` 的 6 组普通与 Strict 对照和 54 个普通可编译拒例通过。CXC 上一轮以此头为首错的 21 个单元中，11 个转至独占指针，10 个转至字符串，均未获准生成对象。
