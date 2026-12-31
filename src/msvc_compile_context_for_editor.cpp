@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "msvc_compile_context_for_editor.hpp"
+#include "filesystem.hpp"
 #include "msvc_config_material_roles.hpp"
 #include "msvc_project_include_context.hpp"
 #include <algorithm>

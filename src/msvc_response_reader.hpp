@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "cx.hpp"
-
 #include <cstddef>
+#include <filesystem>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -11,6 +10,8 @@
 #include <vector>
 
 namespace cx::msvc {
+
+using Path = std::filesystem::path;
 
 enum class ResponseErrorCode {
     encoding,

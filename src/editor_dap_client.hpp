@@ -6,9 +6,8 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
-#include <istream>
+#include <iosfwd>
 #include <optional>
-#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <string_view>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx.hpp"
+#include <string>
 #include "codec.hpp"
 #if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
 #include "digest_context.hpp"
@@ -8,7 +8,7 @@
 #endif
 
 namespace cx {
-string hash(const string &input) {
+std::string hash(const std::string &input) {
 #if !defined(__STDC_HOSTED__) || __STDC_HOSTED__
     digest_detail::Context digest(Digest::sha256);
     digest.update(input);

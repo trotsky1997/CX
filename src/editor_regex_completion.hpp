@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "cx.hpp"
+#include "document.hpp"
+#include <optional>
 
 namespace cx::editor {
 

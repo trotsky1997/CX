@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "cx.hpp"
 #include "editor_protocol.hpp"
 #include <cstdint>
-#include <istream>
-#include <ostream>
+#include <iosfwd>
 #include <optional>
 #include <stdexcept>
 

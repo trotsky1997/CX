@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include "cx.hpp"
 #include "editor_protocol.hpp"
 
 #ifndef CX_HAS_IPC
@@ -9,6 +10,8 @@
 #if CX_HAS_IPC
 #include <cx/ipc/endpoint.hpp>
 #include <array>
+#include <istream>
+#include <ostream>
 #include <streambuf>
 
 namespace cx::editor {

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "cx.hpp"
 #include "editor_protocol.hpp"
 
 #include <algorithm>

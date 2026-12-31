@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "feature_catalog.hpp"
+#include <utility>
 
 namespace cx {
 namespace feature_catalog {
@@ -725,11 +726,11 @@ void write(std::ostream& o){o<<static_cast<signed char>(42);})cpp",
 }
 } // namespace feature_catalog
 
-std::pair<int, Strings> proposal_requirements(const string &id) {
+std::pair<int, std::vector<std::string>> proposal_requirements(const std::string &id) {
     for (const auto &t : feature_catalog::experiments()) {
         if (t.revision != id || id.empty())
             continue;
-        Strings switches;
+        std::vector<std::string> switches;
         for (const auto &flag : t.gcc_flags) {
             if (flag == "-freflection")
                 switches.emplace_back("reflection");
