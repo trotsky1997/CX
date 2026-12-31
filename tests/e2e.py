@@ -128,7 +128,9 @@ int wmain(int argc, wchar_t** argv) {
 
     def test_01_cli_and_projects(self):
         self.assertIn("cx ", self.cmd("--version").stdout)
-        self.assertTrue(self.data("doctor")["cpp23"])
+        doctor = self.data("doctor")
+        self.assertTrue(doctor["cpp23"])
+        self.assertEqual((doctor["manifest"], doctor["parser"]), ("TOML 1.0", "CX native TOML"))
         self.assertEqual(self.cmd("eval", "21 * 2").stdout.strip(), "42")
         self.cmd("new", "my_app")
         self.cmd("new", "my_app", status=None)

@@ -2,6 +2,7 @@
 #include "cx.hpp"
 
 namespace cx {
+inline constexpr char manifest_parser_name[] = "CX native TOML";
 struct ManifestProblem : internal::Failure {
     Json diagnostic;
     ManifestProblem(const string &reason, Json location, Json related = Json::array());

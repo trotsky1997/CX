@@ -11,7 +11,8 @@ Download one CX archive for your platform. The release builder verifies its inpu
 | --- | --- | --- |
 | CXC, a GNU development snapshot and the cppgm engine | Experimental C++29 profile, target compilation and the native engine | Breaks compilation, linking or bootstrapping. The separate CXC kit still includes `lto-dump` on Linux |
 | Headers, runtimes, assembler and linker | Startup files, target ABI, standard library, unwinding and link inputs | Prevents builds on a clean host. See [runtime](/runtime) for `cxcrt`, `cxcabi` and the platform boundary |
-| toml++ and nlohmann/json | Manifests, machine-readable output, locks and `cx.json` | Replacements must preserve types, source locations and encoding. Both libraries ship as headers |
+| CX native TOML | Reads and edits TOML 1.0 manifests and supplies source locations to the formatter and diagnostics | Removing the built-in parser breaks project loading and manifest edits |
+| nlohmann/json | Represents manifest values, machine-readable output, locks and `cx.json` | A replacement must preserve types, encoding and round trips |
 | SQLite | Indexes and transactions for queries and history | Removes concurrent access to versioned records |
 | libyaml | Parses upstream registry YAML as events | Affects YAML-based registries. CX controls how it interprets recipes |
 | libarchive and codecs | Reads tar and ZIP packages | Requires new handling of compression, truncation and entry types. CX still checks paths and digests |

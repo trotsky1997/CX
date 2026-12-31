@@ -23,8 +23,9 @@ precedes conversion of any double to unsigned.
 
 The seven private parser implementations are declared in all four
 CX manifests which own CXFMT and in the maintenance CMake target.
-The separate manifest conversion and edit code still uses toml++.
-This change does not remove that vendor source or change its contract.
+The [manifest conversion and edit code](04A-s40-native-manifest-values.md)
+now shares this parser. The prior vendor header remains available for
+comparison with earlier releases.
 
 Run `tests/cxfmt_native_toml.cpp` against CX::FMT, alongside
 `tests/cxfmt_toml_column_off.cpp` and `tests/cxfmt_unit.cpp`.

@@ -3,7 +3,7 @@
     "inputs": [
       "tomlplusplus"
     ],
-    "reason": "Read TOML manifests with typed values, escapes and source locations. Keep one parser and diagnostics shared by all commands."
+    "reason": "Legacy SDK input for reading TOML manifests. Current CX uses its built-in TOML parser. Keep this mapping for comparisons with older SDKs."
   },
   "json": {
     "inputs": [

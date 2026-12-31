@@ -1108,13 +1108,13 @@ int dispatch(const Options &requested, const Path &manifest_directory) {
         if (opt.json) {
             Json summary = {
                 {"cx", CX_VERSION},     {"execution", execution}, {"ran", can_run},
-                {"host", host().id},    {"manifest", "TOML 1.0"}, {"parser", "toml++ 3.4.0"},
+                {"host", host().id},    {"manifest", "TOML 1.0"}, {"parser", manifest_parser_name},
                 {"compiler", c.data()}, {"cxx", u8(c.exe)},       {"stdModule", u8(c.std_module)},
                 {"cpp23", true}};
             std::cout << summary.dump(2) << "\n";
         } else {
             std::cout << "CX " << CX_VERSION << "  " << host().id << "\n"
-                 << "  TOML 1.0      toml++ 3.4.0 (built in)\n"
+                 << "  TOML 1.0      " << manifest_parser_name << " (built in)\n"
                  << "  " << c.family << " " << c.version << "    " << u8(c.exe) << "  (" << c.triple
                  << ")\n"
                  << (can_run ? "  C++23         compile, link, run OK\n"

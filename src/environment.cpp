@@ -24,7 +24,7 @@ int native_sdk_show(const Options& opt,const Strings& components) {
         {"engine","native"},{"engineVersion",nullptr},{"frontend","CXCfronted"},
         {"frontendIdentityScope","native-cxc-in-process"},{"nativeSdk",selection.report},
         {"driver",u8(driver)},{"execution",target_runner(opt.target)},{"scanner",nullptr},{"std",nullptr},
-        {"manifest","TOML 1.0"},{"parser","toml++ 3.4.0"}};
+        {"manifest","TOML 1.0"},{"parser",manifest_parser_name}};
     if(opt.json)std::cout<<info.dump(2)<<"\n";
     else for(const auto& [key,value]:info.items())
         std::cout<<key<<"  "<<(value.is_string()?value.get<string>():value.dump())<<"\n";
