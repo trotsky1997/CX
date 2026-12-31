@@ -41,3 +41,11 @@ c++ -std=c++23 -Isrc -Isupport -Ithird_party/include \
 ```
 
 G5 仍须由通过 G3/G4 的 N2 完成全图、模块、最终链接和 X1 自用回归。旧普通 S40、维护用种子、单文件测试和上述拒绝回放均不能代替这些步骤。
+
+## 开发驱动的定向回放
+
+沿用已采集计划的第一个动作 `support/cx/analyzer/context.cpp`，仅替换开发驱动、对应 SDK 和新建的产物目录，保留原工作目录、语言版本、宏、CPU 目标及 Strict 选项。源 SHA-256 为 `192dffa44264de901007f0dac5d83e14d0a4a06903bdeeb4f0f334d0e7789e56`。
+
+配套 [CXC 的数组存储修订](https://github.com/trotsky1997/CXC/commit/e0898e4542ca65094ae4f44c977054b2a6efc24a) 对应的 Linux x86-64 开发驱动 SHA-256 为 `cf3da887a00b4632edba15a468e14a56f6e1ec932d35a6eb86d5c1ea254e1763`。首个拒绝从 `utility` 第 76 行，经数值类型、序列和数组存储，推进到 `cx/array.hpp` 第 35 行的容器模板参数。编译退出码为 1，诊断为 `CXN0001`，未产出对象。
+
+本次只回放已有计划的一项。其余 957 项未以此驱动重放，尚无 N2 构建的 X1。
