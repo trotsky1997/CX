@@ -744,7 +744,12 @@ def traced_processes(raw):
 def trace_summary(trace, argv, cwd, producer):
     raw = regular(trace,"Native exec trace").read_text()
     rows = traced_processes(raw)
-    require(rows[0]["argv"] == argv and resolve_arg(rows[0]["exe"],cwd) == Path(argv[0]),
+    return classify_processes(trace, argv, cwd, producer, raw, rows)
+
+
+def classify_processes(trace, argv, cwd, producer, raw, rows, *, resolve=resolve_arg):
+    """Group decoded launches. The S40 reader above requires a complete trace."""
+    require(rows[0]["argv"] == argv and resolve(rows[0]["exe"],cwd) == Path(argv[0]),
             "trace did not execute the requested product")
     compiles, links, scans, unexpected, catalog = [], [], [], [], {}
     queries = []
@@ -758,7 +763,7 @@ def trace_summary(trace, argv, cwd, producer):
     for row in rows[1:]:
         args = row["argv"]
         folder = row.get("cwd","")
-        driver = resolve_arg(row["exe"],cwd)==producer
+        driver = resolve(row["exe"],cwd)==producer
         if Path(folder).is_absolute() and re.fullmatch(r"cx-[a-f0-9]{24}",Path(folder).name):
             if (driver and (("-c" in args and "main.cpp" in args) or
                             ("--linker=cxclinker" in args and "main.o" in args))) or (

@@ -938,6 +938,25 @@ int Suite::finish(const string &source_input_id, const Json* build) {
         write(plan.root / ".cx/coverage.json", report.dump(2) + "\n");
     }
     if(build)report["build"]=*build;
+    if(build && opt.impact_facts && opt.command=="test" && build->contains("impact")) {
+        auto& impact=report["build"]["impact"];
+        Json actual=Json::array();
+        for(const auto& [id,reason]:selection.items()) {
+            const bool observed=results.contains(id);
+            Json item={{"case",id},{"selection",reason},{"observed",observed}};
+            if(observed) {
+                const auto& row=results.at(id);
+                item["outcome"]=row.value("outcome",row.value("status",1)==0?"passed":"failed");
+                if(row.contains("status"))item["status"]=row.at("status");
+                if(row.contains("programId"))item["programId"]=row.at("programId");
+            }
+            actual.push_back(std::move(item));
+        }
+        impact["testPlan"]=std::move(actual);
+        // Native processes can observe undeclared inputs. An unchanged image
+        // is evidence for the linker only, never for skipping a native test.
+        impact["testReuse"]="unbounded-native-inputs";
+    }
     report["passed"] = passed;
     report["failed"] = failed;
     report["skipped"] = skipped;

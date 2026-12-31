@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <stop_token>
 #include <utility>
@@ -31,10 +32,49 @@ Error failure(ErrorCode code, const char* message) {
 } // namespace
 
 struct AsyncMessageStream::State {
-    explicit State(Connection connection, FrameLimits limits) : stream(std::move(connection), limits) {}
-    mutable std::mutex mutex;
+    explicit State(Connection connection, FrameLimits limits)
+        : stream(std::move(connection), limits), connected(stream.open()) {}
+    std::mutex mutex;
+    std::condition_variable changed;
     MessageStream stream;
+    bool connected;
+    bool busy = false;
     bool closed = false;
+
+    // A single operation owns the decoder and handle across poll attempts.
+    // The mutex only protects admission and published state, never I/O.
+    struct Operation {
+        State& state;
+        bool owns = false;
+        explicit Operation(State& state) : state(state) {}
+        Operation(const Operation&) = delete;
+        Operation& operator=(const Operation&) = delete;
+        ~Operation() {
+            if (!owns) return;
+            std::lock_guard lock(state.mutex);
+            if (state.closed) state.stream.close();
+            state.connected = state.stream.open();
+            state.busy = false;
+            state.changed.notify_all();
+        }
+
+        Result<Milliseconds> next(Clock::time_point deadline, std::stop_token stop,
+                                  const char* cancelled, const char* expired) {
+            std::unique_lock lock(state.mutex);
+            for (;;) {
+                if (state.closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
+                if (stop.stop_requested()) return std::unexpected(failure(ErrorCode::interrupted, cancelled));
+                const auto left = remaining(deadline);
+                if (left == Milliseconds::zero()) return std::unexpected(failure(ErrorCode::timeout, expired));
+                const auto slice = std::min(left, poll_interval);
+                if (owns || !state.busy) {
+                    state.busy = owns = true;
+                    return slice;
+                }
+                state.changed.wait_for(lock, slice);
+            }
+        }
+    };
 };
 
 AsyncMessageStream::AsyncMessageStream(std::shared_ptr<State> state) noexcept : state_(std::move(state)) {}
@@ -58,15 +98,14 @@ MessageSubmitResult AsyncMessageStream::try_send(::cx::async::Executor& executor
         std::stop_callback executor_callback(executor_stop, cancel);
         std::stop_callback user_callback(stop, cancel);
         const auto token = combined.get_token();
-        std::unique_lock lock(state->mutex);
-        if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
+        State::Operation operation(*state);
         for (;;) {
-            if (token.stop_requested()) return std::unexpected(failure(ErrorCode::interrupted, "Send cancelled"));
-            const auto left = remaining(deadline);
-            if (left == Milliseconds::zero()) return std::unexpected(failure(ErrorCode::timeout, "Send deadline expired"));
-            auto result = state->stream.send_for(frame, std::min(left, poll_interval), token);
-            if (result || (result.error().code != ErrorCode::timeout && result.error().code != ErrorCode::would_block)) return result;
-            if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
+            auto slice = operation.next(deadline, token, "Send cancelled", "Send deadline expired");
+            if (!slice) return std::unexpected(std::move(slice.error()));
+            auto result = state->stream.send_for(frame, *slice, token);
+            if (result || (result.error().code != ErrorCode::timeout &&
+                           result.error().code != ErrorCode::would_block) || !state->stream.open())
+                return result;
         }
     });
 }
@@ -82,15 +121,14 @@ ReceiveSubmitResult AsyncMessageStream::try_receive(::cx::async::Executor& execu
         std::stop_callback executor_callback(executor_stop, cancel);
         std::stop_callback user_callback(stop, cancel);
         const auto token = combined.get_token();
-        std::unique_lock lock(state->mutex);
-        if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
+        State::Operation operation(*state);
         for (;;) {
-            if (token.stop_requested()) return std::unexpected(failure(ErrorCode::interrupted, "Receive cancelled"));
-            const auto left = remaining(deadline);
-            if (left == Milliseconds::zero()) return std::unexpected(failure(ErrorCode::timeout, "Receive deadline expired"));
-            auto result = state->stream.receive_for(std::min(left, poll_interval), token);
-            if (result || (result.error().code != ErrorCode::timeout && result.error().code != ErrorCode::would_block)) return result;
-            if (state->closed) return std::unexpected(failure(ErrorCode::closed, "Stream is closed"));
+            auto slice = operation.next(deadline, token, "Receive cancelled", "Receive deadline expired");
+            if (!slice) return std::unexpected(std::move(slice.error()));
+            auto result = state->stream.receive_for(*slice, token);
+            if (result || (result.error().code != ErrorCode::timeout &&
+                           result.error().code != ErrorCode::would_block) || !state->stream.open())
+                return result;
         }
     });
 }
@@ -99,14 +137,18 @@ bool AsyncMessageStream::open() const noexcept {
     auto state = state_;
     if (!state) return false;
     std::lock_guard lock(state->mutex);
-    return !state->closed && state->stream.open();
+    return !state->closed && state->connected;
 }
 
 void AsyncMessageStream::close() noexcept {
     auto state = state_;
     if (!state) return;
     std::lock_guard lock(state->mutex);
+    if (state->closed) return;
     state->closed = true;
+    // An active owner closes on release, including cancellation and unwind.
+    if (!state->busy) state->stream.close();
+    state->changed.notify_all();
 }
 
 } // namespace cx::ipc

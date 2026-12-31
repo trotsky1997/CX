@@ -8,6 +8,7 @@
 #include "native_sdk_discovery.hpp"
 #include "cps_consumer.hpp"
 #include "link.hpp"
+#include "parallel.hpp"
 namespace cx {
 inline bool native_incremental_tu_binding(const NativeIncrementalDeps& deps,const Path& object,
                                           std::uint64_t size,std::string_view safety) {
@@ -46,6 +47,21 @@ inline Json native_incremental_object_key(const Path& file) {
     if(!identity)fail("incremental","missing current Native object content identity");
     return {{"bytes",identity->at("bytes")},{"digest",identity->at("digest")}};
 }
+// The linker observes the authored operand order. Each read is independent,
+// but neither completion order nor a repeated path may change this sequence.
+inline Json native_incremental_object_keys(const Strings& objects,int jobs) {
+    Json ordered=Json::array();
+    if(objects.size()<2 || jobs==1) {
+        for(const auto& file:objects)ordered.push_back(native_incremental_object_key(path(file)));
+    } else {
+        std::vector<Json> slots(objects.size());
+        parallel_for(slots.size(),jobs,[&](std::size_t i){
+            slots[i]=native_incremental_object_key(path(objects[i]));
+        });
+        for(auto& item:slots)ordered.push_back(std::move(item));
+    }
+    return ordered;
+}
 struct NativeIncrementalLink {
     Path app,sidecar;
     Json details,action,inputs;
@@ -58,13 +74,12 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     const string& name,const string& kind,bool force,const NativeOrdinaryAbi* abi=nullptr) {
     const auto started=std::chrono::steady_clock::now();
     NativeIncrementalLink result;
-    Json ordered=Json::array();
-    for(const auto& object:objects)ordered.push_back(native_incremental_object_key(path(object)));
+    auto ordered=native_incremental_object_keys(objects,abi&&abi->selected()?opt.jobs:1);
     const auto archive=path(cc.native_sdk_discovery.at("components").at("libraries").at("path").get<string>());
     auto runtime=native_incremental_content(archive);
     if(!runtime)fail("incremental","missing installed Native SDK runtime content");
     result.inputs=Json::array({*runtime});
-    result.action={{"kind",kind},{"output",name},{"objects",ordered},
+    result.action={{"kind",kind},{"output",name},{"objects",std::move(ordered)},
                    {"runtime",*runtime},{"linker","cxclinker"}};
     const bool system=native_sdk_selected(cc.native_sdk_discovery.at("selectedComponents").get<Strings>(),"system");
     if(system) {
@@ -139,11 +154,10 @@ inline NativeIncrementalLink native_incremental_link(NativeIncrementalCache& cac
     return result;
 }
 inline void native_incremental_require_current_link(NativeIncrementalCache& cache,const NativeIncrementalLink& linked,
-                                                   const Strings& objects) {
+                                                   const Strings& objects,int jobs=1) {
     if(!cache.inputs_current(linked.inputs,{}))
         fail("incremental","Native SDK runtime changed during the current link");
-    Json current=Json::array();
-    for(const auto& object:objects)current.push_back(native_incremental_object_key(path(object)));
+    const auto current=native_incremental_object_keys(objects,jobs);
     if(current!=linked.action.at("objects"))
         fail("incremental","Native object content changed during the current link");
 }

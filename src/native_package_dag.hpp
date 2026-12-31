@@ -31,6 +31,26 @@ inline bool native_dag_compile_option_allowed(std::string_view key) {
 inline bool native_dag_runner_allowed(const Options& opt, std::string_view kind, bool root) {
     return root && kind=="test" && opt.command=="test" && native_ordinary_bootstrap(opt);
 }
+// Suite::run_native overlays each invocation onto the native contract.
+// Admit only execution arguments. An invocation cannot change the program,
+// switch to a different runner, or redirect its execution directory.
+inline bool native_dag_cases_allowed(const Json& native, const Options& opt, bool root) {
+    if (!native_dag_runner_allowed(opt,native.at("kind").get<string>(),root) ||
+        native.contains("testRunner") || native.contains("test-runner"))
+        return false;
+    const auto& cases=native.at("tests");
+    if (!cases.is_array() || cases.empty())return false;
+    std::set<string> labels;
+    for (const auto& item:cases) {
+        if (!item.is_object() || !item.contains("label") || !item.at("label").is_string() ||
+            item.at("label").get_ref<const string&>().empty() ||
+            !labels.insert(item.at("label").get<string>()).second)return false;
+        for (const auto& [key,value]:item.items())
+            if (key!="label" && key!="arguments" && key!="inputs" && key!="tags" && key!="timeout")
+                return false;
+    }
+    return true;
+}
 // A registered test is executed by Suite::run_native and must produce a
 // validated cx-test report. Never treat its exit code as a plain unit result.
 inline void validate_native_dag_runner(const Json& native, const Options& opt, bool root) {
@@ -88,6 +108,8 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
         if(!native_dag_kind_allowed(kind,opt.command,id==selected))
             fail("dag","ordinary-native requires one executable root and static source-package dependencies: "+id);
         validate_native_dag_runner(n,opt,id==selected);
+        if (n.contains("tests") && !native_dag_cases_allowed(n,opt,id==selected))
+            fail("dag","ordinary-native requires explicit local test cases on a bootstrap test root");
         const auto& required=cfg.at("requires");
         if((n.value("modules",false) && !bootstrap) ||
            cfg.value("toolchain",Json::object()).value("runtime",string("auto"))!="auto" ||
@@ -103,7 +125,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
             "common","dev","release","gnu","output","outputDev","outputRelease","label",
             "arguments","tags","inputs","timeout","testRunner","test-runner"};
         if (bootstrap) {
-            allowed.insert({"link","linkOrder","linkRelease","moduleInterfaces","reproducible","target"});
+            allowed.insert({"link","linkOrder","linkRelease","moduleInterfaces","reproducible","target","tests"});
             const auto platform=n.value("target",Json::object()).value(plan.target.id,Json::object());
             for (const auto& [key,value]:platform.items())
                 if (key!="link" && key!="common" && !value.empty())

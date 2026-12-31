@@ -496,6 +496,8 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 } // namespace
 
 Compiler compiler_for(const Plan &plan, const Options &opt) {
+    if (opt.impact_facts && !native_ordinary_bootstrap(opt))
+        fail("facts","--impact requires the offline ordinary Native bootstrap without --typed-facts");
     if (!opt.bootstrap_stage.empty() && !native_ordinary_bootstrap(opt))
         fail("dag","--bootstrap-stage S40 requires --offline --mode ordinary-native build or test on the CPU");
     const bool cpp2=native_cpp2_requested(plan,opt);

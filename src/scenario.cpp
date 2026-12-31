@@ -1,9 +1,9 @@
 #include "scenario.hpp"
+#include "scenario_observation.hpp"
 #include <iostream>
 #include <cmath>
 #include "../support/cx/criteria.hpp"
 #include <algorithm>
-#include <chrono>
 #include <regex>
 #include <sstream>
 
@@ -252,13 +252,17 @@ int record_call(const Plan &plan, const Compiler &c, const Options &o, const Jso
     }
     if (!o.experiment.empty())
         spec["experiment"] = o.experiment;
+    services::SystemClock clock;
+    scenario_observation::Disk files;
+    scenario_observation::Recorder<services::SystemClock, scenario_observation::Disk> recorder(
+        &clock, &files);
     Path history;
     if (!o.save.empty()) {
         validate(spec);
         auto folder = location(plan.root, o.save);
         auto descriptor = local(folder, "scenario.json", "scenario");
         if (fs::exists(descriptor)) {
-            auto previous = Json::parse(read(descriptor));
+            auto previous = scenario_observation::load(&files, descriptor);
             if (previous.contains("lineage") && !spec.contains("lineage"))
                 spec["lineage"] = previous.at("lineage");
             if (previous != spec)
@@ -266,7 +270,7 @@ int record_call(const Plan &plan, const Compiler &c, const Options &o, const Jso
                     "scenario",
                     "the saved input, toolchain or criterion differs. Choose a new scenario name.");
         } else
-            write(descriptor, spec.dump(2) + "\n");
+            recorder.publish(descriptor, spec);
         history = local(folder, "history", "scenario history");
     }
     Json units = Json::array();
@@ -320,13 +324,7 @@ int record_call(const Plan &plan, const Compiler &c, const Options &o, const Jso
         evidence["bindingStatus"] =
             evidence.at("calls").empty() ? "no direct call observed" : "clang";
     }
-    auto now = std::chrono::system_clock::now();
-    evidence["unixMs"] =
-        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
-    auto start = std::chrono::steady_clock::now();
-    auto result = run_job(exe, {}, root.dir, o, true);
-    evidence["elapsedMs"] =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    auto result = recorder.measure(evidence, [&] { return run_job(exe, {}, root.dir, o, true); });
     scenario_inputs(root.dir, o.input_hashes, {});
     evidence["exitCode"] = result.status;
     if (!result.err.empty())
@@ -370,7 +368,7 @@ int record_call(const Plan &plan, const Compiler &c, const Options &o, const Jso
            : "failed";
     if (!history.empty()) {
         string id = std::to_string(evidence.at("unixMs").get<int64_t>()) + "-" + nonce();
-        write(history / (id + ".json"), evidence.dump(2) + "\n");
+        recorder.publish(history / (id + ".json"), evidence);
     }
     if (o.json)
         std::cout << evidence.dump(2) << "\n";
@@ -394,6 +392,7 @@ Path scenario_directory(const Path &root, const string &label) {
     return folder;
 }
 Json scenario_history(const Path &folder, const Json &record) {
+    scenario_observation::Disk files;
     Json log = Json::array();
     auto history = local(folder, "history", "scenario history");
     if (history != folder / "history")
@@ -403,7 +402,7 @@ Json scenario_history(const Path &folder, const Json &record) {
         for (auto &entry : fs::directory_iterator(history))
             if (entry.is_regular_file() && !fs::is_symlink(entry.path()) &&
                 entry.path().extension() == ".json") {
-                auto obs = Json::parse(read(entry.path()));
+                auto obs = scenario_observation::load(&files, entry.path());
                 if (obs.at("contractId") != id || obs.at("scenario") != record)
                     fail("scenario", "observation belongs to a different contract");
                 log.push_back(std::move(obs));

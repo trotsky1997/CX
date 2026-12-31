@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <cx/model/capnp_schema.hpp>
-#include <cx/json_profile.hpp>
+#include "capnp_cli_location.hpp"
 #include <iomanip>
 #include <sstream>
 #include <utility>
 
 namespace cx::capnp_cli_schema_projection {
 namespace schema = model::capnp::schema;
-using Json = nlohmann::json;
 
 inline std::string hex_id(std::uint64_t id) {
     std::ostringstream text;
     text << "0x" << std::hex << id;
     return text.str();
-}
-
-template<class Location>
-inline Json location(const Location& value) {
-    return {{"offset", value.offset}, {"line", value.line}, {"column", value.column}};
 }
 
 template<class Type>

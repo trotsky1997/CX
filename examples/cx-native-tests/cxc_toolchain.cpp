@@ -114,7 +114,12 @@ CX_TEST_F(CxcFixture, "cxc", "compile_owned_source") {
         stream.close();
         CX_REQUIRE(!stream.fail());
     }
-    run_compiler(cx_test_context, {"-c", cpp.path.string(), "-o", object.path.string()});
+    run_compiler(cx_test_context, {
+#if defined(__STDC_HOSTED__) && !__STDC_HOSTED__
+        // The self-built compiler has no host include search. This source uses no headers.
+        "-ffreestanding", "-nostdinc",
+#endif
+        "-c", cpp.path.string(), "-o", object.path.string()});
     std::error_code error;
     const auto size = fs::file_size(object.path, error);
     CX_CHECK(!error && size > 0);

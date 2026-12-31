@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "diagnostic.hpp"
+#include "native_declaration_impact.hpp"
+#include "native_definition_impact.hpp"
 #include "native_incremental_execution.hpp"
+#include "native_lowered_impact.hpp"
 #include "native_named_graph.hpp"
 #include "native_ordinary_archive.hpp"
 #include "native_ordinary_module_graph.hpp"
@@ -15,7 +18,7 @@ namespace cx {
 class NativeOrdinaryExecution {
     struct Unit {
         string id;
-        Json action,proof;
+        Json action,proof,impact;
         std::map<string,Path> files;
         std::optional<NativeIncrementalHit> hit;
         const Path& object()const {return files.at("object");}
@@ -51,10 +54,12 @@ class NativeOrdinaryExecution {
         const auto dir=node.cfg.at("native").value("directory",string("."));
         return dir=="."?plan.root:local(plan.root,dir,"Native DAG compile directory");
     }
-    static Json action_for(const Node& node,const Path& source,const Path& cwd,const Strings& args) {
-        return {{"mode","ordinary-native"},{"package",node.id},{"source",u8(source)},
+    Json action_for(const Node& node,const Path& source,const Path& cwd,const Strings& args)const {
+        Json action={{"mode","ordinary-native"},{"package",node.id},{"source",u8(source)},
                 {"directory",u8(cwd)},{"edition",node.cfg.at("cpp")},{"arguments",args},
                 {"evidence","native-sidecar-v1"}};
+        if(opt.impact_facts) action["definitionScope"]="ordinary-scalar-functions-v1";
+        return action;
     }
     static string digest(const Path& file) {
         const auto identity=native_incremental_content(file);
@@ -67,6 +72,11 @@ class NativeOrdinaryExecution {
         (void)verify_native_ordinary_module(item.module,edition,source,files.at("object"),
             item.module.empty()?Path{}:files.at("bmi"),files.at("moduleReport"),files.at("dependencies"),item.imports);
     }
+    bool observe_definitions(const NativeOrdinaryModuleUnit& item,const Path& source) const {
+        // Providers and Cpp2 retain their own proof routes. They must never
+        // borrow a definition-level decision from an ordinary C++ source.
+        return opt.impact_facts && item.module.empty() && item.imports.empty() && !native_cpp2_source(source);
+    }
     bool reuse(Unit& unit,const NativeOrdinaryModuleUnit& item,const Path& source,int edition) {
         if(force)return false;
         auto hit=cache.match(unit.id,unit.action);
@@ -77,6 +87,12 @@ class NativeOrdinaryExecution {
                proof.at("mode")!="ordinary-native" || proof.at("moduleScan")!=item.scan ||
                !native_incremental_tu_binding(*hit->verified,hit->outputs.at("object"),
                    proof.at("objectBytes").get<std::uint64_t>(),"ordinary-native"))return false;
+            if(hit->outputs.contains("impact")!=observe_definitions(item,source))return false;
+            if(hit->outputs.contains("impact")) {
+                auto expected=hit->outputs.at("object");
+                expected.replace_extension(".impact.json");
+                if(expected!=hit->outputs.at("impact"))return false;
+            }
             module_proof(item,source,edition,hit->outputs);
             unit.files=hit->outputs;
             unit.proof=proof;
@@ -113,6 +129,8 @@ class NativeOrdinaryExecution {
             files["object"]=tx.product(prefix+".o");
             files["dependencies"]=tx.product(prefix+".dependencies.json");
             files["diagnostics"]=tx.product(prefix+".diagnostics.json");
+            const bool observe=observe_definitions(item,source);
+            if(observe)files["impact"]=tx.product(prefix+".impact.json");
             if(!item.module.empty() || !item.imports.empty()) {
                 if(!item.module.empty())files["bmi"]=tx.product(prefix+".bmi");
                 files["moduleReport"]=tx.product(prefix+".module.json");
@@ -122,8 +140,16 @@ class NativeOrdinaryExecution {
             args.insert(args.end(),{"-o",u8(unit.object()),"--dependency-facts="+u8(files.at("dependencies"))});
             Json diagnostics,facts;
             const auto before=std::chrono::steady_clock::now();
-            compile_source(cc,plan.root,cwd,source,args,"compiling Native package "+node.id,
-                           diagnostics,ordinary,nullptr,&facts);
+            // The shared options are immutable across scheduler workers.
+            const auto invoke=[&](const Options& flags) {
+                compile_source(cc,plan.root,cwd,source,args,"compiling Native package "+node.id,
+                               diagnostics,flags,nullptr,&facts);
+            };
+            if(opt.impact_facts&&!observe) {
+                auto fallback=ordinary;
+                fallback.impact_facts=false;
+                invoke(fallback);
+            } else invoke(ordinary);
             const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now()-before).count();
             const auto bytes=require_native_dag_object(unit.object());
@@ -142,6 +168,33 @@ class NativeOrdinaryExecution {
                         {"objectSha256",digest(unit.object())},{"dependencySha256",hash(raw)},
                         {"diagnosticSha256",digest(files.at("diagnostics"))},{"cacheable",deps->cacheable},
                         {"moduleScan",item.scan}};
+            if(observe) {
+                if(!facts.contains("impactFacts"))fail("impact-facts","missing accepted report for "+item.relative);
+                unit.proof["impactSha256"]=digest(files.at("impact"));
+                std::optional<Json> previous;
+                if(auto history=cache.previous_impact(unit.id,unit.action))
+                    previous=native_impact_facts(*history,cwd,source,edition);
+                const auto& current=facts.at("impactFacts");
+                unit.impact=definition_impact::compare(current,previous);
+                unit.impact["work"]=current.at("work");
+                if(unit.impact.at("scope")=="translation-unit"&&current.contains("declarationObservations"))
+                    unit.impact["observedChanges"]=definition_impact::declarations(current,previous);
+                // Report code generation separately, even where the semantic
+                // walk hit its budget. These observations never grant reuse.
+                if(current.contains("loweredDefinitions")) {
+                    auto changes=definition_impact::lowered(current,previous);
+                    if(changes.at("reason")=="invalid-lowered-definitions" &&
+                       changes.value("side",string("current"))=="current")
+                        fail("impact-facts","invalid lowered definitions for "+item.relative);
+                    const auto& definitions=current.at("loweredDefinitions").at("functions");
+                    changes["observedDefinitions"]=definitions.size();
+                    unit.impact["loweredChanges"]=std::move(changes);
+                }
+            } else if(opt.impact_facts) {
+                unit.impact=definition_impact::full("separate-frontend-or-module");
+                if(!item.module.empty())unit.impact["providedModule"]=item.module;
+                if(unit.action.contains("moduleInputs"))unit.impact["moduleInputs"]=unit.action.at("moduleInputs");
+            }
             if(!item.module.empty())unit.proof["module"]=item.module;
             if(diagnostics.is_array()&&!diagnostics.empty())unit.proof["diagnostics"]=std::move(diagnostics);
             if(native_cpp2_source(source)) {
@@ -189,12 +242,18 @@ class NativeOrdinaryExecution {
         abi.require_current();
         // The final linker consumes package archives, so the root object
         // checks alone cannot detect a changed archive member on disk.
-        for(const auto& product:products)for(const auto& u:product.units) {
+        std::vector<const Unit*> units;
+        for(const auto& product:products)for(const auto& u:product.units)units.push_back(&u);
+        const auto verify=[&](std::size_t i) {
+            const auto& u=*units[i];
             if(digest(u.object())!=u.proof.at("objectSha256").get_ref<const string&>() ||
                digest(u.files.at("dependencies"))!=u.proof.at("dependencySha256").get_ref<const string&>() ||
-               digest(u.files.at("diagnostics"))!=u.proof.at("diagnosticSha256").get_ref<const string&>())
+               digest(u.files.at("diagnostics"))!=u.proof.at("diagnosticSha256").get_ref<const string&>() ||
+               (u.files.contains("impact")&&digest(u.files.at("impact"))!=u.proof.at("impactSha256").get_ref<const string&>()))
                 fail("incremental","compiler evidence changed before publication: "+u.id);
-        }
+        };
+        if(units.size()>1 && opt.jobs!=1)parallel_for(units.size(),opt.jobs,verify);
+        else for(std::size_t i=0;i<units.size();++i)verify(i);
     }
 public:
     NativeOrdinaryExecution(const Plan& p,const Compiler& driver,const Options& options,NativeDagTransaction& t)
@@ -204,6 +263,8 @@ public:
                roots(p,driver,abi)),ordinary(options),force(options.force||options.diagnostic_facts),
          products(p.order.size()),order(named_native_link_order(p,root)) {
         if(!abi.selected() || !native_cxc_sdk(cc))fail("dag","missing Native bootstrap selection");
+        if(opt.impact_facts && cc.native_sdk_discovery.at("capabilities").value("impactFactsScope",string{})!="ordinary-tu-v1")
+            fail("impact-facts","--impact requires CXC ordinary-tu-v1 support");
         ordinary.compiler="native-ordinary";
         ordinary.diagnostic_facts=true;
         std::set<string> names;
@@ -267,7 +328,7 @@ public:
         if(schedule.at("status")!="succeeded" || linked.details.empty())
             fail("dag","Native bootstrap did not complete the package graph");
         check_material();
-        native_incremental_require_current_link(cache,linked,operands);
+        native_incremental_require_current_link(cache,linked,operands,opt.jobs);
         std::size_t compiled=0,reused=0,archives=0;
         for(const auto& package:products) {
             if(!package.archive.empty()&&!package.hit)++archives;
@@ -276,6 +337,7 @@ public:
         if(compiled || archives || linked.linked)tx.commit();
         const auto executable=linked.linked?tx.published(linked.app):linked.app;
         Json units=Json::array(),objects=Json::object(),libraries=Json::object();
+        Json changed=Json::array(),checks=Json::array(),hits=Json::array();
         bool saved=true;
         for(std::size_t i=0;i<products.size();++i) {
             const auto& id=plan.order.at(i);
@@ -284,6 +346,7 @@ public:
             for(auto& u:package.units) {
                 if(u.hit) {
                     cache.remember(u.id,*u.hit);
+                    if(opt.impact_facts)hits.push_back(u.id);
                     u.proof["microseconds"]=0;
                 } else {
                     for(auto& [role,file]:u.files)file=tx.published(file);
@@ -295,6 +358,13 @@ public:
                 u.proof["object"]=u8(u.object());
                 u.proof["dependencyReport"]=u8(u.files.at("dependencies"));
                 u.proof["diagnosticReport"]=u8(u.files.at("diagnostics"));
+                if(u.files.contains("impact"))u.proof["impactReport"]=u8(u.files.at("impact"));
+                if(opt.impact_facts&&!u.hit) {
+                    changed.push_back(u.id);
+                    u.impact["unit"]=u.id;
+                    u.impact["action"]=opt.force?"explicit-rebuild":"input-or-context-miss";
+                    checks.push_back(std::move(u.impact));
+                }
                 for(const auto* role:{"moduleReport","bmi"})
                     if(u.files.contains(role))u.proof[role]=u8(u.files.at(role));
                 paths.push_back(u8(u.object()));
@@ -324,6 +394,20 @@ public:
                    {"outputs",{{root.id,u8(executable)}}},{"linkDetails",{{root.id,linked.details}}},
                    {"links",linked.linked?Json{{root.id,linked.args}}:Json::object()},
                    {"incremental",std::move(incremental)}};
+        if(opt.impact_facts) {
+            // Recompilation is TU-granular. A call graph explains effects,
+            // never authorizes skipping an actual compiler action or test.
+            Json links=Json::array(),tests=Json::array();
+            if(linked.linked)links.push_back(root.id);
+            if(opt.command=="test")tests.push_back(root.id);
+            data["impact"]={{"schema","cx.native-impact.v1"},{"checkPlan",std::move(checks)},
+                {"compiledUnits",std::move(changed)},{"reusedUnits",reused},
+                {"reusedUnitIds",std::move(hits)},{"unitReuse","verified-action-inputs-and-outputs"},
+                {"linkReason",linked.linked?(force?"explicit-rebuild":"link-input-or-output-miss"):"verified-link-inputs-and-output"},
+                {"linkedTargets",std::move(links)},{"requestedTests",std::move(tests)},
+                {"testSelection",opt.command=="test"?"requested-root":"not-requested"},
+                {"executionGranularity","translation-unit"}};
+        }
         return data;
     }
 };

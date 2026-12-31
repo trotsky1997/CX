@@ -1,6 +1,21 @@
 # S40blood · 细粒度增量检查与可验证的开发循环
 
-**下一阶段。** [S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。两仓源码发布后可以启动本阶段，以下验收项尚未勾选。本阶段独立通过后进入 [S40header](stage-40header-header-scalability.md)，再到 [S40strict](stage-40strict-native-self-bootstrap.md)、S40A、S40B、S40C 和 S41。保留 S01–S64 的历史编号，共 70 个正式阶段。
+**当前阶段，尚未发布。** [S40 双仓联合验收单](stage-40-native-joint-receipt.md) 已通过。两仓已发布 S40 源码。S40blood 在独立工作树开发。本阶段独立通过后进入 [S40header](stage-40header-header-scalability.md)，再到 [S40strict](stage-40strict-native-self-bootstrap.md)、S40A、S40B、S40C 和 S41。保留 S01–S64 的历史编号，共 70 个正式阶段。
+
+## 本地候选 12 已有证据
+
+源版本以 S40 双仓源码标签为起点。生产参数为 Linux x86-64、C++29、CPU、ordinary-native。沿用 `--bootstrap-stage S40` 选择现有编译合同。开发验收独立记录，S40 已发布的证明不变。
+
+| 范围 | 同一候选的观察 |
+|---|---|
+| 编译器 | N1、N2 各 719 个动作，每代 1,613 个输入身份。逐项对象与 306 个 SDK 文件一致。已安装驱动 SHA-256 为 `070b27b641bc8945980ecb81e41854ef0c07f10eb1c225b6c0210ed563e49243`。 |
+| CX 生产图 | 958 个动作、20 次模块扫描、27 条导入边、17 个归档和一次内链。随后复用 958 个编译结果。CX 的 SHA-256 为 `b304f94b613191c62351fc0a1e543ca0c6ddf7da3c72a11568a848d8fcf71e2b`。 |
+| Native 测试产品 | 在同一轮四个隔离工作目录中运行 133 个项目，共 239 个用例、4,607 个编译单元。完整核验要求额外核对一次主动取消的子进程，原始未决返回值仍保留。 |
+| 生产编辑 | CX 分析器与 CXC 源位置映射器各做五轮、每轮六对编辑。60 对均与原位冷构建匹配。122 条命令包含 20 次有意引入的失败，失败均保留旧代。涉及 159 次编译尝试、72 次内链和 102 次真实程序执行。 |
+
+普通单元的优化前 LowIR 记录在生产图中覆盖 938/938 个单元，在产品测试中覆盖 4,213/4,213 个单元。工作量按编译动作累计。语义观察另有上限，生产图仍有 933 次前端观察超限。没有由不完整观察跳过类型检查。未能封闭运行时输入的 Native 测试仍然执行。观察与解释不能作为 Strict 或通用跨单元复用的依据。
+
+[整图](../drafts/s40blood-graph.md) · [产品回放](../drafts/s40blood-products.md) · [CX 编辑](../drafts/s40blood-cx-production-edits.md) · [服务](../drafts/s40blood-scenario-services.md) · [调度](../drafts/s40blood-schedule.md) · [映射](../s40blood-capnp-location.md)
 
 ## 要解决的实际问题
 

@@ -527,12 +527,12 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         }
     }
     std::unique_ptr<Temp> production_material;
-    Path typed_file,diagnostic_file,production_object;
+    Path typed_file,impact_file,diagnostic_file,production_object;
     std::optional<int> production_edition;
-    std::optional<Json> typed_report,diagnostic_report;
+    std::optional<Json> typed_report,impact_report,diagnostic_report;
     const auto production_source=(cwd/source).lexically_normal();
     std::map<string,string> production_imports;
-    if(opt.typed_facts || opt.diagnostic_facts) {
+    if(opt.typed_facts || opt.diagnostic_facts || opt.impact_facts) {
         if(!compile_facts || !native_cxc_sdk(cc) || opt.compile_facts || opt.analyzer_collect_semantic)
             fail("facts","Native production facts require a distinct actual Native compile action");
         const auto out=std::find(output.command.begin(),output.command.end(),"-o");
@@ -551,6 +551,16 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         }
         *compile_facts=Json::object();
         production_material=std::make_unique<Temp>();
+        if(opt.impact_facts) {
+            if(opt.typed_facts || opt.execution_mode!="ordinary-native" || opt.bootstrap_stage!="S40" ||
+               !production_imports.empty() || native_strict_request(opt))
+                fail("impact-facts","compact impact requires an ordinary non-module bootstrap unit");
+            impact_file=production_object;
+            impact_file.replace_extension(".impact.json");
+            if(fs::is_symlink(impact_file)||fs::exists(impact_file))
+                fail("impact-facts","Native bootstrap impact file already exists");
+            output.command.push_back("--impact-facts="+u8(impact_file));
+        }
         if(opt.typed_facts){
             typed_file=production_material->dir/"typed.json";
             output.command.push_back("--typed-facts="+u8(typed_file));
@@ -679,6 +689,11 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
             if(!diagnostic_report)
                 invalid("diagnostic-facts","missing, malformed or contradictory CXCfronted diagnostic facts");
         }
+        if(opt.impact_facts && !result.status) {
+            impact_report=native_impact_facts(read_report(impact_file),cwd,production_source,*production_edition);
+            if(!impact_report)invalid("impact-facts","missing, malformed or contradictory Native impact report");
+        } else if(opt.impact_facts && fs::exists(impact_file))
+            invalid("impact-facts","a rejected compile published an accepted impact report");
         if(opt.typed_facts && !result.status){
             typed_report=native_typed_facts(read_report(typed_file),cwd,production_source,
                                             *production_edition,native_strict_request(opt),production_imports);
@@ -735,6 +750,7 @@ string compile_source(const Compiler &cc, const Path &project, const Path &cwd, 
         catch (...) {fs::remove(native_object);fs::remove(native_sidecar);throw;}
     }
     if(production_material && !result.status) {
+        if(impact_report)(*compile_facts)["impactFacts"]=std::move(*impact_report);
         if(typed_report)(*compile_facts)["typedFacts"]=*typed_report;
         if(diagnostic_report)(*compile_facts)["diagnosticFacts"]=*diagnostic_report;
     }
