@@ -52,6 +52,8 @@ class Blood(h.Archive):
 
     def __init__(self, final, graph):
         self.root = final/"n12"
+        self.source = self.root/"srcblood12"
+        self.external = None
         self.g = document(graph, GRAPH)
         self.n = document(self.root/"nativeblood12/receipt.json", RECEIPT)
         self.prefix = self.n["sourceRoot"].removesuffix("srcblood12")
@@ -96,7 +98,7 @@ class Blood(h.Archive):
 
     def cx_rows(self):
         units, recorded = self.x["units"], self.g["units"]
-        h.require(len(units) == len(recorded) == 958, "missing CX units")
+        h.require(len(units) == len(recorded) == self.g["translationUnits"] == self.x["compiled"] > 0, "missing CX units")
         for unit, stats in zip(units, recorded):
             key = stats["unit"]
             cache = self.cache["actions"][key]
@@ -110,12 +112,17 @@ class Blood(h.Archive):
                 meta = cache["outputs"][slot]
                 h.require(meta["path"] == unit[field] and meta["digest"] == unit[stamp], "detached CX artifact")
                 data = h.read(self.cx_path(meta["path"]), meta["digest"], meta["bytes"])
+                if slot == "diagnostics":
+                    diag = json.loads(data, object_pairs_hook=h.fields)
+                    h.require(diag["accepted"] is True and diag["complete"] is True and diag["source"] == source,
+                              "unbound diagnostics")
                 if slot == "dependencies":
                     dep = json.loads(data, object_pairs_hook=h.fields)
             h.require(dep["schema"] == "cxc.native-tu-dependencies.v1" and dep["accepted"] is True
                       and dep["complete"] is True and dep["cacheable"] is True and dep["safety"] == "ordinary-native"
                       and dep["target"] == "linux-x64" and dep["source"] == source and dep["object"] == unit["stagedObject"]
-                      and dep["objectBytes"] == unit["objectBytes"] and dep["inputBytes"] == stats["inputBytes"],
+                      and dep["objectBytes"] == unit["objectBytes"] and dep["inputBytes"] == stats["inputBytes"]
+                      and dep["cxxEdition"] == 29,
                       "wrong X1 dependencies")
             # The receipt carries the logical arguments, not an exec trace.
             yield dict(unit, id=key, cwd=a["directory"], argv=a["arguments"], sourceSha256=stats["sourceSha256"],
@@ -127,17 +134,19 @@ class Blood(h.Archive):
         for path, (identity, _) in index.paths.items():
             item = index.files[identity]
             size, sha = item["value"]
-            if path.startswith(self.ext + "/") and cx:
+            if cx and path.startswith(self.ext + "/") and self.external is None:
                 kind = "external-record-only"
                 aliases.append(dict(graph=index.graph, path=path, bytes=size, sha256=sha))
             else:
-                if path.startswith(index.sdk+"/"):
+                if cx and path.startswith(self.ext + "/"):
+                    file, kind = local(self.external, path[len(self.ext)+1:]), "external"
+                elif path.startswith(index.sdk+"/"):
                     file, kind = self.path(path), "sdk"
                 elif cx and "bmi" in item["roles"]:
                     file, kind = self.cx_path(path.replace("/.pending-", "/")), "bmi"
                 else:
                     h.require(path.startswith(index.root+"/"), "unknown source tree")
-                    file = local(self.src if cx else self.root/"srcblood12", path[len(index.root)+1:])
+                    file = local(self.src if cx else self.source, path[len(index.root)+1:])
                     kind = "source-tree"
                 h.read(file, sha, size)
             counts[kind] += 1
@@ -168,7 +177,7 @@ def inventory(arc, folder):
             if not cx:
                 h.require(len(idx.files) == arc.n["generation2"]["verifiedInputs"], "N2 identity mismatch")
             stats = idx.finish()
-            stats.update(sourceRoot=root, sysroot=sdk, driver=compiler, driverSha256=N2,
+            stats.update(sourceRoot=root, sysroot=sdk, driver=compiler, driverSha256=arc.n["generation2"]["binarySha256"],
                          recordedArguments="CX receipt" if cx else "CXC command", backingPaths=arc.backing(idx, external),
                          externalIncludes=idx.external, distinctSources=len(sources),
                          jobs=arc.x["nativeSchedule"]["requestedJobs"] if cx else arc.n["jobs"])
@@ -236,12 +245,21 @@ def snapshot(folder, report):
     candidates = {}
     for row in rows(folder, "lookup-paths"):
         k = row["graph"]
+        h.require((k, row["candidate"]) not in candidates and row["opened"] in ("0", "1"),
+                  "duplicate candidate or invalid open status")
         candidates[k, row["candidate"]] = [label(row["path"], report["graphs"][k]), int(row["opened"]), 0]
     with (folder/"lookups.csv").open(encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
         next(reader)
-        for k, tu, _, candidate in reader:
-            candidates[k, candidate][2] |= masks[k, tu]
+        lookups = Counter()
+        for k, tu, ordinal, candidate in reader:
+            bit = masks[k, tu]
+            record = candidates[k, candidate]
+            h.require(not (record[2] & bit) and int(ordinal) == lookups[k, tu], "duplicate or out-of-order lookup")
+            record[2] |= bit
+            lookups[k, tu] += 1
+        h.require(all(lookups[g, str(i)] == units[g][name]["lookups"] for (g, i), name in ids.items()),
+                  "lookup count differs from TU")
     probes = {k: {} for k in NAMES}
     for (k, _), (path, opened, uses) in candidates.items():
         h.require(path not in probes[k] and uses, "missing or ambiguous candidate")
@@ -259,10 +277,14 @@ def pair(before, after):
     # Hard links can change their preferred name, so compare every alias.
     prior, used = {}, set()
     for n, row in enumerate(before):
+        h.require(row["aliases"], "missing prior spelling")
         for path in row["aliases"]:
             h.require(path not in prior, "ambiguous prior spelling")
             prior[path] = n
+    current = set()
     for row in after:
+        h.require(row["aliases"] and current.isdisjoint(row["aliases"]), "ambiguous current spelling")
+        current.update(row["aliases"])
         matches = {prior[p] for p in row["aliases"] if p in prior}
         h.require(len(matches) <= 1 and not matches.intersection(used), "split or merged identity across snapshots")
         used.update(matches)
@@ -305,23 +327,122 @@ def dump(folder, name, data, empty=()):
     return dict(rows=len(data), sha256=h.digest(h.read(path)))
 
 
-def compare(old, new, left, right, folder):
+ACTION_COLUMNS = (
+    ("headers", "Headers"),
+    ("headerBytes", "HeaderBytes"),
+    ("calls", "ProbeAttempts"),
+    ("lookups", "LookupPaths"),
+)
+
+
+def reindex(units, candidates, union):
+    names = sorted(units)
+    h.require(set(names) <= set(union) and union == sorted(set(union)), "invalid action union")
+    h.require(all(h.number(bits) and 0 < bits.bit_length() <= len(names) for _, bits in candidates.values()), "unknown consumer")
+    if names == union:
+        return candidates
+    rank = {name: 1 << i for i, name in enumerate(union)}
+    destinations = [rank[name] for name in names]
+    memo = {0: 0}
+
+    def convert(mask):
+        if mask not in memo:
+            rem = mask
+            result = 0
+            while rem:
+                bit = rem & -rem
+                rem ^= bit
+                result |= destinations[bit.bit_length() - 1]
+            h.require(result.bit_count() == mask.bit_count(), "ambiguous TU remapping")
+            memo[mask] = result
+        return memo[mask]
+
+    return {p: (opened, convert(uses)) for p, (opened, uses) in candidates.items()}
+
+
+def action_deltas(graph, old, new):
+    ordered = sorted(old.keys() | new.keys())
+    rows = []
+    for name in ordered:
+        a, before = old.get(name), name in old
+        z, after = new.get(name), name in new
+        h.require(not (before and after) or a["source"] == z["source"], "same action changed source")
+        row = dict(
+            graph=graph,
+            action=name,
+            source=(z or a)["source"],
+            change="shared" if before and after else "added" if after else "removed",
+        )
+        for key, title in ACTION_COLUMNS:
+            row["old" + title] = a[key] if before else None
+            row["new" + title] = z[key] if after else None
+            row["delta" + title] = (z[key] if after else 0) - (a[key] if before else 0)
+        rows.append(row)
+    changes = {}
+    for state in ("added", "removed", "shared"):
+        items = [r for r in rows if r["change"] == state]
+        totals = {"actions": len(items)}
+        for key, title in ACTION_COLUMNS:
+            totals["delta" + title] = sum(r["delta" + title] for r in items)
+            totals["changed" + title] = sum(r["delta" + title] != 0 for r in items)
+        changes[state] = totals
+    return ordered, rows, changes
+
+
+def stage_components(files, actions):
+    result = Counter()
+    for r in files:
+        count = len(r["consumers"] & actions)
+        if count:
+            result[r["component"], "logicalBytes"] += count * r["size"]
+            result[r["component"], "tuPhysicalPairs"] += count
+    return result
+
+
+def decompose(graph, old, new):
+    prev_units, prev_headers, _ = old
+    next_units, next_headers, _ = new
+    common = prev_units.keys() & next_units.keys()
+    before = stage_components(prev_headers, common)
+    after = stage_components(next_headers, common)
+    lost = stage_components(prev_headers, prev_units.keys() - common)
+    gained = stage_components(next_headers, next_units.keys() - common)
+    rows = []
+    for c in sorted({r["component"] for r in prev_headers + next_headers}):
+        for metric in ("logicalBytes", "tuPhysicalPairs"):
+            token = (c, metric)
+            rows.append(
+                dict(
+                    graph=graph,
+                    component=c,
+                    metric=metric,
+                    sharedBefore=before[token],
+                    sharedAfter=after[token],
+                    sharedDelta=after[token] - before[token],
+                    removedActions=lost[token],
+                    addedActions=gained[token],
+                    net=after[token] - before[token] + gained[token] - lost[token],
+                )
+            )
+    return rows
+
+
+def compare(old, new, left, right, folder, *, membership=False):
+    parts = []
     details, units, lookups, added, result = [], [], [], [], {}
     for graph in NAMES:
         prev_units, prev_headers, prev_lookups = old[graph]
         next_units, next_headers, next_lookups = new[graph]
-        h.require(prev_units.keys() == next_units.keys(), "unpaired TU inventory")
-        names = sorted(prev_units)
-        paired = []
-        for name in names:
-            l, r = prev_units[name], next_units[name]
-            h.require(l["source"] == r["source"], "action changed source")
-            row = dict(graph=graph, action=name, source=r["source"])
-            for key, title in (("headers", "Headers"), ("headerBytes", "HeaderBytes"),
-                               ("calls", "ProbeAttempts"), ("lookups", "LookupPaths")):
-                row.update({"old"+title:l[key], "new"+title:r[key], "delta"+title:r[key]-l[key]})
-            paired.append(row)
-        paired.sort(key=lambda x: (-x["newHeaderBytes"], x["action"]))
+        h.require(membership or prev_units.keys() == next_units.keys(), "unpaired TU inventory")
+        names, paired, actions = action_deltas(graph, prev_units, next_units)
+        if membership:
+            prev_lookups = reindex(prev_units, prev_lookups, names)
+            next_lookups = reindex(next_units, next_lookups, names)
+        else:
+            # Preserve the published v1 layout, including its original row order.
+            for row in paired:
+                del row["change"]
+            paired.sort(key=lambda x: (-x["newHeaderBytes"], x["action"]))
         units.extend(paired)
         effects = Counter(added=0, removed=0, shared=0, contentChanged=0, consumersChanged=0)
         for a, b in pair(prev_headers, next_headers):
@@ -339,7 +460,7 @@ def compare(old, new, left, right, folder):
             if a and b:
                 effects["contentChanged"] += int(a["sha"] != b["sha"])
                 effects["consumersChanged"] += int(a["consumers"] != b["consumers"])
-        lookup_changes = Counter()
+        lookup_changes = Counter(paths=0, gained=0, lost=0) if membership else Counter()
         for path in sorted(prev_lookups.keys() | next_lookups.keys()):
             state, was = prev_lookups.get(path, (None, 0))
             now, is_used = next_lookups.get(path, (None, 0))
@@ -360,14 +481,33 @@ def compare(old, new, left, right, folder):
         components = {k: delta(l["headerComponents"].get(k, {}), r["headerComponents"].get(k, {}))
                       for k in l["headerComponents"].keys() | r["headerComponents"].keys()}
         result[graph] = dict(allInputs=counts, headers=headers, headerComponents=components, effects=effects,
-                             lookupChanges=lookup_changes, highestHeaderBytes=paired[:10],
+                             lookupChanges=lookup_changes, highestHeaderBytes=sorted(
+                                 (r for r in paired if r["newHeaderBytes"] is not None),
+                                 key=lambda r: (-r["newHeaderBytes"], r["action"]))[:10],
                              highestGrowth=sorted(paired, key=lambda x: (-x["deltaHeaderBytes"], x["action"]))[:10])
+        if membership:
+            result[graph]["actionChanges"] = actions
+            h.require(counts["tus"] == actions["added"]["actions"] - actions["removed"]["actions"]
+                      and all(sum(r["delta"+col] for r in paired) == change for col, change in (
+                          ("Headers", headers["tuPhysicalPairs"]), ("HeaderBytes", headers["logicalBytes"]),
+                          ("ProbeAttempts", counts["probeAttempts"]), ("LookupPaths", counts["lookupPaths"]))),
+                      "TU count or metric reconciliation failed")
+            pieces = decompose(graph, old[graph], new[graph])
+            h.require(all(r["net"] == components[r["component"]][r["metric"]] for r in pieces),
+                      "TU membership contributions differ from per-component changes")
+            parts.extend(pieces)
     details.sort(key=lambda x: (x["graph"], -x["repeatedDelta"], x["path"]))
     added.sort(key=lambda x: (x["graph"], x["path"]))
     tables = {"headers": dump(folder, "headers", details), "added": dump(folder, "added", added, list(details[0])),
               "tus": dump(folder, "tus", units), "lookup-changes": dump(folder, "lookup-changes", lookups,
               ("graph", "path", "oldOpened", "newOpened", "oldTUs", "newTUs", "gained", "lost"))}
-    return {"graphs": result, "tables": tables}
+    report = {"graphs": result, "tables": tables}
+    if membership:
+        report["membershipTables"] = {
+            "action-components": dump(folder, "action-components", parts),
+            "membership": dump(folder, "membership", [r for r in units if r["change"] != "shared"], list(units[0])),
+        }
+    return report
 
 
 def collect(raw, reference, final, graph, output):
