@@ -12,6 +12,21 @@
 | G5 · M13–15 | 调度种子驱动 N2 冷构建 CX。根包 641 项，其余 17 包 317 项。20 个真实模块、27 条导入边、17 个归档、1 次内部链接、128 个动态导入。X1 执行自己的项目构建和测试，16 步通过。 |
 | G6 · M16 | 实物、版本、原始进程记录和增量结果联合检查通过。再以改动过的副本验证拒绝路径。源码发布和里程碑对应两仓独立记录。 |
 
+## 清单为什么增长
+
+CXC 逐个比较各版本 Make 展开的 `CXC_NATIVE_SOURCE_IDS`，另加 `dev/cxc.cpp` 和 `dev/cppgm.cpp` 两个入口。下表用 `dev/src/` 下的源码标识，扩展名均为 `.cpp`。列出的变化均为新增。已有 Strict 规则本身属于编译器源码，普通 Native 自举也要编译这些实现。
+
+| 清单变化 | 新增实现 |
+| --- | --- |
+| [709](https://github.com/trotsky1997/CXC/blob/6e5f1295599cb8bbb7f4627c9129bc3bac9a03e5/dev/frontend_source_sets.mk) → 714 | `gpu_compile/native_strict_allocation_lifetime`、`native/link/native_strict_runtime_obligation`、`native/object/native_runtime_obligation_record`、`native/object/native_strict_allocation_machine`、`sema/native_strict_allocation_source` |
+| [714](https://github.com/trotsky1997/CXC/blob/db9baeaad398fac731726a2276b6fba2a20a664b/dev/frontend_source_sets.mk) → 716 | `gpu_compile/lowir_facts_json`、`gpu_compile/native_strict_stack_epoch_policy` |
+| [716](https://github.com/trotsky1997/CXC/blob/7945f7b62cf4c8025f2b884365b906755e4108cd/dev/frontend_source_sets.mk) → 719 | `driver/source_options`、`native/link/elf_shared`、`support/memory/compiler_heap` |
+
+CX 的 17 个非根包保持 317 个动作。根包从 621 变为 634，再到 641 个动作。逐项对照生产清单可得到下列差异。
+
+- 938 → 951 补齐原生 TOML 和项目加载、诊断所用实现。新增 `src/compiler_messages.cpp`、`src/content_hash.cpp`、`src/diagnostic_safety.cpp`、`src/feature_catalog.cpp`、`src/manifest_locations.cpp`、`src/native_toml_lexer.cpp`、`src/native_toml_parser.cpp`、`src/native_toml_parser_internal.cpp`、`src/native_toml_scalar.cpp`、`src/native_toml_source.cpp`、`src/native_toml_tree.cpp`、`src/native_toml_value.cpp`、`src/text_primitives.cpp`。
+- 951 → 958 补齐内链实际需要的 formal 命令实现。新增 `src/formal_arguments.cpp`、`src/formal_command.cpp`、`src/formal_evidence.cpp`、`src/formal_historical_receipt.cpp`、`src/formal_inventory.cpp`、`src/formal_report_json.cpp`、`src/formal_view.cpp`。
+
 ## 从源码到可执行文件
 
 C0 仅承担首次编译。CXC 的编译和链接均走 Native，使用 freestanding-runtime 和内部 cxclinker。两代自举共用时 327.904 秒，分别内链 1.942 秒和 4.153 秒。X1 冷构建命令为 422.101 秒，其中内链 18.573 秒，含计划、运行和证据采集的外层耗时 428.119 秒。调度种子和 X1 的内容一致，仍分别验证它们的生产过程。所有时长都包含各自运行环境的开销。
