@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Offline controls for the walk budget, local IDs and both audit entry points."""
+from collections import Counter
 import copy
 import os
 from pathlib import Path
@@ -81,6 +82,20 @@ class Primary(unittest.TestCase):
         data["entities"].pop()
         data["work"]["entityRows"] = 1
         self.refused(data)
+
+    def test_coverage_by_product_and_census(self):
+        data = facts()
+        a = Counter(via_product(data, plan_for(data)))
+        self.assertEqual(a["frontendTruncated"], 1)
+        products.primary_totals(a)
+        products.primary_totals(Counter(moduleUnits=2))
+        products.primary_totals(Counter(impactUnits=2, frontendTruncated=0))
+        products.primary_totals(a + a)
+        for key in ("frontendTruncated", "primarySamples", "primaryUnlinkedCalls", "primaryCallSites", "impactUnits"):
+            with self.subTest(field=key), self.assertRaises(ValueError):
+                changed = a.copy()
+                changed[key] -= 1
+                products.primary_totals(changed)
 
     def test_legacy_and_required(self):
         data = facts()

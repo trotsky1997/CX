@@ -541,7 +541,17 @@ def validate_impact(facts, plan, require_lowered=False, require_primary=False):
         expected["side"] = "current"
     same(plan["observedChanges"], expected, "unexpected declaration comparison")
     primary = primary_sample(facts, plan, require_primary)
+    if require_primary:
+        primary["frontendTruncated"] = int(work["truncated"])
     return {**validate_lowered(facts, plan, require_lowered or require_primary), **primary}
+
+
+def primary_totals(metrics):
+    # A small product may have no truncated walks. Module-only products
+    # do not use this observer at all.
+    require(metrics["frontendTruncated"] == metrics["primarySamples"] <= metrics["impactUnits"]
+            and metrics["primaryLinkedCalls"] + metrics["primaryUnlinkedCalls"] == metrics["primaryCallSites"],
+            "incomplete primary observation coverage")
 
 
 def verify_material(blob, material, build, name, root, inputs, includes, jobs, scans, checks, require_lowered,
@@ -630,6 +640,8 @@ def verify_material(blob, material, build, name, root, inputs, includes, jobs, s
             and metrics["loweredUnits"] == (metrics["impactUnits"] if require_lowered else 0)
             and metrics["loweredCompleteUnits"] + len(fallbacks) == metrics["loweredUnits"],
             "incomplete lowering coverage")
+    if require_primary:
+        primary_totals(metrics)
     return len(providers), dict(metrics), fallbacks
 
 
@@ -861,6 +873,7 @@ def summarize(run, source, cx_sha256, cxc_sha256, *, only=None, validate_cancell
                                                for r in rows if r["interruption"])},
             "errors": errors, "failedProducts": failures, "products": results}
     if require_primary:
+        primary_totals(metrics)
         report["requirePrimary"] = True
     if installed_sdk is not None:
         require(supplement is None, "supply one complete run for installed SDK validation")

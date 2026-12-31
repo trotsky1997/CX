@@ -1,8 +1,8 @@
 # CX 与 CXC 开发路线图
 
-**2026-12-31 执行顺序**　[S40 双仓联合验收单](docs/milestones/stage-40-native-joint-receipt.md) 已通过。交付后由 [S40blood](docs/milestones/stage-40blood-incremental-verification.md) 验收增量检查、测试选择、服务与错误约束、借用诊断、并发验证和编译期生成。[S40header](docs/milestones/stage-40header-header-scalability.md) 随后治理头文件增长，编译与分析分别以 10 倍提速为目标。再由 [S40strict](docs/milestones/stage-40strict-native-self-bootstrap.md) 独立验收全生产图 Strict 证明、Strict 双代与 CX 自用。后续依次为 S40A、S40B、S40C、S41。
+**2026-12-31 执行顺序**　[S40 普通 Native 自举](docs/milestones/stage-40-native-joint-receipt.md) 和 [S40blood 联合验收](docs/milestones/stage-40blood-incremental-verification.md) 已通过。双仓源码分别发布后进入 [S40header](docs/milestones/stage-40header-header-scalability.md)，治理头文件增长，分别实测编译和分析提速。随后由 [S40strict](docs/milestones/stage-40strict-native-self-bootstrap.md) 独立验收全图证明。后续依次为 S40A、S40B、S40C、S41。
 
-> **M2 最新执行规则：** [64+S40blood+S40header+S40strict+S40A+S40B+S40C 阶段 Native-first / strict-safe-first / efficiency-first / Modules-first / Comptime-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。S01–S40 已通过。S40blood 是下一阶段，S40header、S40strict、S40A、S40B、S40C 与 S41 及以后冻结；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
+> **M2 最新执行规则：** [64+S40blood+S40header+S40strict+S40A+S40B+S40C 阶段 Native-first / strict-safe-first / efficiency-first / Modules-first / Comptime-first](docs/milestones/0.1.0-m2-native-strict-roadmap.md)。S01–S40 与 S40blood 已通过。S40header 是下一阶段，S40strict、S40A、S40B、S40C 与 S41 及以后冻结；下方原任务和旧勾选是历史细分及证据，不代表新版阶段完成；与最新规则冲突的排期、兼容和 Hosted 条款均不再适用。
 
 > **Modules-first 专项准则：** [Modules-first：模块化优先、显式依赖与 BMI/TU 增量合同](docs/milestones/0.1.0-m2-modules-first-plan.md)。与 Native-first、Strict-safe-first、Efficiency-first 并列。S40 保留既有模块边界。C ABI/系统 SDK/第三方头作为明确边界，必须真实证明模块与增量行为，不把头文件废除误认为支持模块。
 
