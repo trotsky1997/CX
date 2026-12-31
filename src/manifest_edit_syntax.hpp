@@ -53,13 +53,11 @@ inline void collect(std::string_view text, const toml_native::Tree &tree, toml_n
 
 // Private syntax pass for edit_toml. Keep only byte offsets into the original
 // source. Manifest value policy and semantic round-trip checks stay with it.
-inline bool locate(std::string_view text, std::string_view section, std::string_view key,
+inline bool locate(const toml_native::Tree &tree, std::string_view text,
+                   std::string_view section, std::string_view key,
                    Site &site, toml_native::ParseDiagnostic &error) {
     using namespace toml_native;
     site = Site{};
-    Tree tree;
-    if (!parse_document(text, tree, error))
-        return false;
     const auto found = tree.lookup(0, section);
     if (found.limit) {
         error.code = ParseError::resource_limit;
@@ -84,5 +82,12 @@ inline bool locate(std::string_view text, std::string_view section, std::string_
             collect(text, tree, entry.value, site.removal);
     }
     return true;
+}
+inline bool locate(std::string_view text, std::string_view section, std::string_view key,
+                   Site &site, toml_native::ParseDiagnostic &error) {
+    toml_native::Tree tree;
+    site = Site{};
+    return toml_native::parse_document(text, tree, error) &&
+           locate(tree, text, section, key, site, error);
 }
 } // namespace cx::manifest_edit

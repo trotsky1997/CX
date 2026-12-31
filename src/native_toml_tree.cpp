@@ -65,7 +65,10 @@ bool Tree::grow_index() {
 TreeIssue Tree::issue(ParseError code,SourcePoint point) const noexcept { return {code,point,false,{}}; }
 TreeIssue Tree::conflict(ParseError code,SourcePoint point,SourcePoint previous) const noexcept { return {code,point,true,previous}; }
 NodeId Tree::add(NodeKind kind,SourceSpan span) {
-    if (nodes_.size()>=limits_.max_nodes) return no_node;
+    if (nodes_.size()>=limits_.max_nodes) {
+        node_limit_exceeded_=true;
+        return no_node;
+    }
     Node n;
     n.kind=kind;n.span=span;
     const auto id=nodes_.size();
@@ -169,7 +172,9 @@ TreeHeader Tree::header(const std::vector<KeyPart>& path,bool array,SourceSpan s
         const auto f=find(current,bytes(part.text));
         if (f.limit) return {no_node,issue(ParseError::resource_limit,part.span.begin)};
         if (f.entry==no_node) {
-            const auto id=add(NodeKind::table,part.span);
+            // The first declaring header anchors the implicit table value.
+            // The key itself still has its own segment span in the entry.
+            const auto id=add(NodeKind::table,span);
             if (id==no_node) return {no_node,issue(ParseError::resource_limit,part.span.begin)};
             nodes_[id].table_origin=TableOrigin::implicit_header;
             const auto r=insert(current,bytes(part.text),part.span,id);

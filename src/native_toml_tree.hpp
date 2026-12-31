@@ -56,6 +56,7 @@ struct TreeHeader { NodeId table=no_node; TreeIssue issue; };
 // references from node()/entry() are strictly temporary, not retained by parser.
 class Tree {
     ParseLimits limits_;
+    bool node_limit_exceeded_=false;
     std::vector<Node> nodes_;
     std::vector<Entry> entries_;
     std::vector<std::size_t> slots_; // index+1; zero is vacant
@@ -72,6 +73,7 @@ public:
     Node& node(NodeId id) { return nodes_[id]; }
     const Node& node(NodeId id) const { return nodes_[id]; }
     const Entry& entry(EntryId id) const { return entries_[id]; }
+    bool node_limit_exceeded() const noexcept { return node_limit_exceeded_; }
     std::size_t node_count() const noexcept { return nodes_.size(); }
     std::size_t entry_count() const noexcept { return entries_.size(); }
     TreeLookup lookup(NodeId parent,std::string_view key) const noexcept;

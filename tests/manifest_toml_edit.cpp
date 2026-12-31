@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "manifest.hpp"
+#include "project_model_work.hpp"
 
 using namespace cx;
 
@@ -69,5 +70,52 @@ int main() {
     if (edit_toml("[package]\nname='p'", "dependencies", "x", "v") !=
         "[package]\nname='p'\n\n[dependencies]\nx = \"v\"\n")
         return 11;
+    const string base = "[dependencies]\n";
+    const string with_other = base + "keep='yes' # preserve\n";
+    const auto array = edit_toml(with_other, "dependencies", "items", Json::array({"alpha", 2, true}));
+    if (array != base + "items = [\"alpha\", 2, true]\nkeep='yes' # preserve\n" ||
+        edit_toml(array, "dependencies", "items", nullptr) != with_other)
+        return 12;
+    const string repeated =
+        "[dependencies]\n[[dependencies.x.parts]]\nname='one'\n[[dependencies.x.parts]]\nname='two'\n";
+    if (edit_toml(repeated, "dependencies", "x", nullptr) != base ||
+        edit_toml(repeated.substr(base.size()), "dependencies", "x", nullptr) != "")
+        return 13;
+    const Json special{{"quote", "say \"hi\""}, {"slash", "a\\b"}, {"controls", "\x01\x1f\x7f"},
+                       {"nonbmp", "😀"}, {"multiline", "first\nsecond"}};
+    const string key = "café/猫";
+    const auto escaped = edit_toml(base, "dependencies", key, special);
+    if (escaped.find("\\u007F") == string::npos ||
+        parse_toml(escaped, "test").at("dependencies").at(key) != special ||
+        edit_toml(escaped, "dependencies", key, nullptr) != base ||
+        !reject(base, "x", string("a\0b", 3), "toml"))
+        return 14;
+    const auto values = parse_toml(
+        "min=-9223372036854775808\nmax=9223372036854775807\nreal=-1.5e2\nzero=-0.0\n", "bounds");
+    if (values.at("min") != -9223372036854775807LL - 1 || values.at("max") != 9223372036854775807LL ||
+        values.at("real") != -150.0 || emit_toml(values).find("zero = -0.0") == string::npos ||
+        !reject(base, "x", 18446744073709551615ULL, "toml"))
+        return 15;
+    if (edit_toml(base, "dependencies", "", "v") != base + "\"\" = \"v\"\n" ||
+        edit_toml(base, "dependencies", "a\"b", "q\tr") != base + "\"a\\\"b\" = \"q\\tr\"\n" ||
+        !reject(base + "x = 1\n[dependencies]\n", "y", "v", "toml"))
+        return 16;
+    try {
+        (void)parse_toml("# retained\n\"猫\"=1\n\"猫\"=2", "duplicate.toml");
+        return 17;
+    } catch (const ManifestProblem &problem) {
+        const auto &d = problem.diagnostic;
+        if (d.at("file") != "duplicate.toml" || d.at("line") != 3 ||
+            d.at("column") != 1 || d.at("related").at(0).at("line") != 2)
+            return 18;
+    }
+    {
+        ProjectModelScope scope;
+        (void)parse_toml("[table]\nvalues=[1,2]", "metered.toml");
+        const Json report = scope.work().report();
+        if (report.at("manifestNodes") != 5 || report.at("manifestFiles") != 0 ||
+            !report.at("elapsedNs").is_number_unsigned())
+            return 19;
+    }
     return 0;
 }

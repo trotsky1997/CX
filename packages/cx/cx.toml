@@ -534,7 +534,7 @@ sources = [
     "src/arguments.cpp",
     "src/config.cpp",
     "src/manifest.cpp",
-    "src/toml.cpp", "src/manifest_parse.cpp",
+    "src/toml.cpp", "src/manifest_locations.cpp", "src/manifest_parse.cpp",
     "src/system.cpp",
     "src/system_primitives.cpp",
     "src/text_primitives.cpp",

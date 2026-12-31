@@ -72,6 +72,7 @@ bool parse_document(std::string_view source,Tree& output,ParseDiagnostic& diagno
     if (root==no_node) {
         reader.fail(ParseError::resource_limit,start);
         diagnostic=reader.diagnostic;
+        diagnostic.node_limit=tree.node_limit_exceeded();
         return false;
     }
     auto current=root;
@@ -87,6 +88,7 @@ bool parse_document(std::string_view source,Tree& output,ParseDiagnostic& diagno
         } else if (!key_value(reader,tree,current)) break;
     }
     diagnostic=reader.diagnostic;
+    diagnostic.node_limit=tree.node_limit_exceeded();
     return false;
 }
 } // namespace cx::toml_native

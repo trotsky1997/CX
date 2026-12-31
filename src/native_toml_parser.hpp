@@ -11,6 +11,7 @@ struct ParseDiagnostic {
     SourcePoint related;
     LexError lexical=LexError::none;
     ScalarStatus scalar=ScalarStatus::valid;
+    bool node_limit=false;
 };
 // Publishes an owning tree only after whole source acceptance. Offsets
 // refer to the caller's source, not a retained view. Failure clears output.

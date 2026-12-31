@@ -7,7 +7,8 @@ filesystem interface while CX still builds these providers as ordinary
 translation units. It can move behind the parser module once that build
 is admitted. The existing manifest reader checks application policy before
 the edit and reparses the complete candidate against expected JSON before
-it can be returned. Both semantic checks still require toml++.
+it can be returned. The [semantic reader and editor](04A-s40-native-manifest-values.md)
+now use the same Native parser for both checks.
 
 The new pass consumes the whole counted source. It retains original byte
 positions for dotted keys, explicit headers and inline tables. A nested
@@ -33,7 +34,7 @@ sh tests/s40_native_manifest_edit.sh /path/to/selected-sdk /tmp/new-edit-results
 
 g++ -std=c++23 -ffunction-sections -fdata-sections -I src -I support \
     -isystem third_party/include tests/manifest_toml_edit.cpp src/toml.cpp \
-    src/manifest_parse.cpp src/system_primitives.cpp src/native_toml_source.cpp \
+    src/manifest_parse.cpp src/text_primitives.cpp src/native_toml_source.cpp \
     src/native_toml_lexer.cpp src/native_toml_scalar.cpp src/native_toml_tree.cpp \
     src/native_toml_parser_internal.cpp src/native_toml_value.cpp \
     src/native_toml_parser.cpp -Wl,--gc-sections -o /tmp/manifest-toml-edit
@@ -62,9 +63,9 @@ The integration fixture checks this case on an implicit dependency parent
 including byte-for-byte restoration after removal. Production registry
 additions still use objects and retain their existing schema checks.
 
-The full JSON-dependent wrapper has only the maintenance build result.
-Native acceptance of that wrapper, the complete command, Strict and
-bootstrap generations remain open.
+The CP238 comparison covered the JSON-dependent wrapper on the
+maintenance build. The later installed SDK ran that wrapper natively.
+Complete command, Strict and bootstrap generations remain open.
 
 The December 31 third maintenance SDK reproduced the Linux x64 Native
 manifest syntax test with installed headers and cxclinker. The run covered
