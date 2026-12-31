@@ -93,7 +93,8 @@ full_file_response(const fs::FileRef& file, RangeFileOptions options) {
         return std::unexpected(std::move(err.error()));
     }
 
-    return response;
+    // The failure above has already been converted to RangeFileError.
+    return std::move(*response);
 }
 
 } // namespace detail
@@ -168,7 +169,7 @@ full_file_response(const fs::FileRef& file, RangeFileOptions options) {
             !err) {
             return std::unexpected(std::move(err.error()));
         }
-        return base;
+        return std::move(*base);
     }
 
     if (resolved->ranges.size() != 1) {
@@ -216,7 +217,7 @@ full_file_response(const fs::FileRef& file, RangeFileOptions options) {
         return std::unexpected(std::move(err.error()));
     }
 
-    return base;
+    return std::move(*base);
 }
 
 // Convenience overload that extracts the "Range" header from request_headers.
