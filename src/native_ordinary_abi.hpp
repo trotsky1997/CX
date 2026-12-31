@@ -65,7 +65,7 @@ struct NativeOrdinaryAbi {
 
 inline NativeOrdinaryAbi native_ordinary_abi(const Plan& plan,const Options& opt) {
     NativeOrdinaryAbi abi;
-    if (!native_ordinary_bootstrap(opt))return abi;
+    if (!native_bootstrap_dag(opt))return abi;
     const auto canonical=[](const Path& p,bool directory) {
         std::error_code ec;
         if (!p.is_absolute() || p!=p.lexically_normal() || fs::canonical(p,ec)!=p || ec ||
@@ -80,7 +80,7 @@ inline NativeOrdinaryAbi native_ordinary_abi(const Plan& plan,const Options& opt
         abi.inputs.push_back(std::move(*identity));
     };
     abi.manifest=path(env("CX_NATIVE_ABI_FILE"));
-    if(abi.manifest.empty())fail("dag","--bootstrap-stage S40 requires CX_NATIVE_ABI_FILE");
+    if(abi.manifest.empty())fail("dag","--bootstrap-stage "+opt.bootstrap_stage+" requires CX_NATIVE_ABI_FILE");
     canonical(abi.manifest,false);
     if(fs::file_size(abi.manifest)>65536)fail("dag","target ABI descriptor exceeds 64 KiB");
     track(abi.manifest);
@@ -132,7 +132,7 @@ inline NativeOrdinaryAbi native_ordinary_abi(const Plan& plan,const Options& opt
         const auto& n=cfg.at("native");
         consume(n);
         consume(n.value("target",Json::object()).value(plan.target.id,Json::object()));
-        if(cfg.contains("safety") && !cfg.at("safety").empty())abi.deferred[id]=cfg.at("safety");
+        if(native_ordinary_bootstrap(opt) && cfg.contains("safety") && !cfg.at("safety").empty())abi.deferred[id]=cfg.at("safety");
     }
     library("c");
     if(names.size()!=doc->at("libraries").size())

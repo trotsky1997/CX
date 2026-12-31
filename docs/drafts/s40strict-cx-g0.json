@@ -1,0 +1,835 @@
+{
+  "baselineSha256": "5ec441cde02e9c04c35ebc48754e69a1c2c8d851f5f279a54a3ad09edea45fc9",
+  "grantsReuse": false,
+  "schema": "cx.s40strict-production-inventory.v1",
+  "scope": {
+    "actionIdsSha256": "21200b89f3f32de40f9f15666c95dde8cff19102c86d2c973959d1c64f3518ae",
+    "actions": 958,
+    "imports": 27,
+    "observedProjectInputs": 2004,
+    "packages": 18,
+    "projectInputUses": 17160,
+    "providers": 20,
+    "sharedSources": 25,
+    "uniqueSources": 933
+  },
+  "snapshots": [
+    {
+      "changedActionsFromW": 0,
+      "productionFiles": 2023,
+      "productionFilesSha256": "59b9b518f94adc0a10f60276438323885ae4d741bddeae2401744dd313cd518b",
+      "revision": "9f3d8adb65294ce1c870ec15ef84bd293b86f42c",
+      "sourceActionsSha256": "9ea5f48bbd122719dbe25b12e144a270b032ec8225265e18e40349016999dafb",
+      "stage": "S40"
+    },
+    {
+      "addedInputs": 7,
+      "changedActions": 8,
+      "changedActionsFromW": 8,
+      "changedSources": 8,
+      "changedWInputConsumers": 517,
+      "changes": [
+        {
+          "actionIds": [],
+          "after": "7dfa78d2c88c550b93c41053cef8b2be1ec4042ead03066f871935954a362df1",
+          "before": null,
+          "introducedBy": "src/capnp_cli_schema_projection.hpp",
+          "path": "src/capnp_cli_location.hpp",
+          "reason": "将 Cap’n Proto 命令行位置投影拆为独立字段表，保留偏移、行、列。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "18b84d298ebe45b45ff76724a7885868feb2ace74fd389b67dbc67fed5ce8844",
+          "before": "8b2ded0c7377da6ff1ab32218c21bbccc0fc8f38e5f2adc93baf8fc8710dce9f",
+          "path": "src/capnp_cli_schema_projection.hpp",
+          "reason": "将 Cap’n Proto 命令行位置投影拆为独立字段表，保留偏移、行、列。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/commands.cpp"
+          ],
+          "after": "556a060e3a62a5eaa9d024901698a8d5e7a542dfd75e9c2a9818e77b8d779ad9",
+          "before": "a4f9884a6f922fb59e05ed8dd4b42e7cae44722307c158d56c1c9f48a4d687b8",
+          "path": "src/commands.cpp",
+          "reason": "注册 --impact 并限制其只用于显式普通 Native 构建或测试。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "eb40b73d329fc5c7e7f73ed48eb2384ea12b15eae1eda2bbb56dc5b95c3669d1",
+          "before": "e973de1b4dc2e736985260355568c9110f405961b38b24115c42bf02ff116879",
+          "path": "src/cx.hpp",
+          "reason": "注册 --impact 并限制其只用于显式普通 Native 构建或测试。",
+          "wConsumers": 458
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/diagnostic.cpp"
+          ],
+          "after": "ee6d64c5c6b4e08c5f87d6195fd23f91633bb9b3f7f6f598c3f299225aac6d4a",
+          "before": "c951dca9b0711f141334c34d3113904987e3f49865a8a610d52513f438e502ce",
+          "path": "src/diagnostic.cpp",
+          "reason": "在同一编译动作写出和核验语义影响报告，拒绝失败动作留下的成功报告。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/main.cpp"
+          ],
+          "after": "67044965af0a41385ad76b36b85b5ce3d888bbeafa8d88b82b75daa550d4acdc",
+          "before": "108a31df0e204d7f71c200685b2129e882c6fd0dc628d010f642d1cfd0ca95d5",
+          "path": "src/main.cpp",
+          "reason": "注册 --impact 并限制其只用于显式普通 Native 构建或测试。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/native_api_worker_launch.cpp"
+          ],
+          "after": "8122de478c55eb7df0e4e37f09eff153b297f1857c61cbb74dc949e0f856a243",
+          "before": "849558ff8f45e09f0ffe9f98eacfed746b24f7178d3cf91ecfd748604377e8a9",
+          "path": "src/native_api_worker_launch.cpp",
+          "reason": "由单调时钟判定工作进程期限，并向所有者传递读钟错误。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "1da200909e6ea2df7db8bac129029914e52624cf28c2ab2eae2baf558e61d0c5",
+          "before": null,
+          "introducedBy": "src/native_ordinary_execution.hpp",
+          "path": "src/native_declaration_impact.hpp",
+          "reason": "分别解释声明、已检查定义和 LowIR 变化，不授予额外复用权限。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "bc6abee4299ad862190d1a83f0cd090b1ae227f633684c31c4434a0c27d53d90",
+          "before": null,
+          "introducedBy": "src/native_ordinary_execution.hpp",
+          "path": "src/native_definition_impact.hpp",
+          "reason": "分别解释声明、已检查定义和 LowIR 变化，不授予额外复用权限。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "b2b6b14a2ab6a607329afbbf1f68b209cb8c530e7e317c8dacf25c8abe86f6b2",
+          "before": "e96ef4c42ffb2f86660ecc60a8b0e940e06ff2b86f532db1faa3ac32e2185cbb",
+          "path": "src/native_incremental_cache.hpp",
+          "reason": "绑定增量实物与影响报告，按阶段记录检查、编译、归档和链接工作。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "c6c9d2545888264485ad8e505dcc3213ea4eb22504c684fa1860d8e0468cb743",
+          "before": "4d211442a9f9733ad5a3e1b04d21f22a137d293213d16b11b76c12307adb624f",
+          "path": "src/native_incremental_execution.hpp",
+          "reason": "绑定增量实物与影响报告，按阶段记录检查、编译、归档和链接工作。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "b9f70ff2f1e1f8b1326b395fb3d028922f6182f24e3b4e956948294f7f5a993d",
+          "before": null,
+          "introducedBy": "src/native_ordinary_execution.hpp",
+          "path": "src/native_lowered_impact.hpp",
+          "reason": "分别解释声明、已检查定义和 LowIR 变化，不授予额外复用权限。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "984fba372e965465f2c65bff0b4039dbb7d8c64289e8dde78e00e01b2533ebed",
+          "before": "efcbbcabaf864ddd65c0eb9f7ad05aa1c2b353fb0d047eac6eddcd53d63e167e",
+          "path": "src/native_ordinary_execution.hpp",
+          "reason": "绑定增量实物与影响报告，按阶段记录检查、编译、归档和链接工作。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "38d3542642faf23402ddafb2ee8b9b5022f8a260724d067c73c318bfd26386b1",
+          "before": "5b882beffe68ea86a04fa6a5e2936a4cfa8339a645c039b5ac221d909dbaded2",
+          "path": "src/native_package_dag.hpp",
+          "reason": "校验显式测试用例和运行器，记录测试选择与实际结果，不因映像未变跳过执行。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "8c35f7f660462939b6c9ddbd9e0f2d1a9235123192340ceca6b2f2712f2bcc49",
+          "before": "2cbdb23929065192647b294248d36d7c27e83da7e3743f7bd74f333d555884c2",
+          "path": "src/native_production_facts.hpp",
+          "reason": "在同一编译动作写出和核验语义影响报告，拒绝失败动作留下的成功报告。",
+          "wConsumers": 4
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/runner.cpp"
+          ],
+          "after": "993bf9531d974fc97920da856c5b625b4a665f8d839a3695c2c1d106f010a416",
+          "before": "c440fb45b4f79f6a5f271b4e2aef45e8c96789da816228c26c8a46262b1790ed",
+          "path": "src/runner.cpp",
+          "reason": "校验显式测试用例和运行器，记录测试选择与实际结果，不因映像未变跳过执行。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/scenario.cpp"
+          ],
+          "after": "93463723b0dec82eb01f210951d0c414db9c2e3de37c788b8cd7f3d8f69ec408",
+          "before": "8ad1b7a21ae6805d2a2841620b2d31b58a5962d8587b5dfdb0662b7ccf852164",
+          "path": "src/scenario.cpp",
+          "reason": "用显式时钟、文件服务记录调用结果与历史，区分执行失败和保存失败。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "dd716ccf5ade123e1d32a7f91459a56b0d7d130bde8e91064707c63d76f51c86",
+          "before": null,
+          "introducedBy": "src/scenario.cpp",
+          "path": "src/scenario_observation.hpp",
+          "reason": "用显式时钟、文件服务记录调用结果与历史，区分执行失败和保存失败。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "7dd94f29ecac16abcd369f75381839e5a37e45cb71d4bf660bb2a1fb6155c1cb",
+          "before": null,
+          "introducedBy": "src/scenario_observation.hpp",
+          "path": "src/service_clock.hpp",
+          "reason": "用显式时钟、文件服务记录调用结果与历史，区分执行失败和保存失败。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "effaa412847d9cce76251ca561520d686ad5acb453cee61bb7351d68e16e2380",
+          "before": null,
+          "introducedBy": "src/native_api_worker_launch.cpp",
+          "path": "src/worker_deadline.hpp",
+          "reason": "由单调时钟判定工作进程期限，并向所有者传递读钟错误。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "4ffd59611bccfcea235aaafb5d9374c9a1bcddb2f25bbdcb8ae29831020dbf7f",
+          "before": "903f93c727dfc64c89241c3c31dea76b66ce12a3d9b1930b2c886abd3909dd23",
+          "path": "support/cx/core/incremental_utf8_text.hpp",
+          "reason": "UTF-8 增量文本直接引入 optional。",
+          "wConsumers": 12
+        },
+        {
+          "actionIds": [
+            "tu/cx-logging/support/cx/logging.cppm"
+          ],
+          "after": "2e2243f6e3500ea09963e201ced15568e21486daf496869e71c9c160600137e4",
+          "before": "662190dfc55bb4fb6b72ea876dbe3e212be40061a9449d3a29894a1f7d3bab27",
+          "path": "support/cx/logging.cppm",
+          "reason": "在日志模块全局片段提前声明 deque 和 map，保持导入顺序独立。",
+          "wConsumers": 3
+        },
+        {
+          "actionIds": [],
+          "after": "1dbb1b7cea63ead19d7845de508bc5772e11cd721d63e04bfd48524920506ecf",
+          "before": "b8c1370fcfda11c85ad0832716734d106d7de2c730c896bcb4802c378c52a323",
+          "path": "support/cx/model/schema.hpp",
+          "reason": "模型模式直接引入 stdexcept。",
+          "wConsumers": 53
+        },
+        {
+          "actionIds": [
+            "tu/cx-test/support/cx/test/junit_report.cpp"
+          ],
+          "after": "3cab4093b9485a9c7e0058c32afa5a4851016844409bf9cd76b92c20043f1818",
+          "before": "5bd66b050fd4af071f68d46721bb11f9307f35d2253fc25aaadda677aaf44c4a",
+          "path": "support/cx/test/junit_report.cpp",
+          "reason": "JUnit 注册问题保留唯一套件标签，冲突时使用稳定序号。",
+          "wConsumers": 1
+        }
+      ],
+      "outsideW": {
+        "support/cx/fs.cppm": "文件系统模块的句柄导出和全局片段依赖。",
+        "support/cx/gpui/clipboard_x11.cpp": "X11 剪贴板改用有界 poll 等待。",
+        "support/cx/gpui/text_document_edits.cpp": "显式引入 tuple。",
+        "support/cx/gpui/window_x11.cpp": "用类型匹配的释放器归还 X11 资源。",
+        "support/cx/ipc/async_message_stream.cpp": "异步消息流关闭、并发及取消处理。",
+        "support/cx/tensor/linalg.cpp": "显式引入 algorithm。"
+      },
+      "productionFiles": 2030,
+      "productionFilesSha256": "b8560a4a4f3a93f8e3ca6b563b04021b26ad1fb6898af82d7e6b68424c6e9aca",
+      "removedInputs": 0,
+      "revision": "105cd165e0396a6c01a7fea6c98f7f0a8d746d5e",
+      "sourceActionsSha256": "f7751ebec950365f7b40c4002c78c1657574e046e72b054c1824ca87a294bcad",
+      "stage": "S40blood"
+    },
+    {
+      "addedInputs": 2,
+      "changedActions": 14,
+      "changedActionsFromW": 22,
+      "changedSources": 14,
+      "changedWInputConsumers": 458,
+      "changes": [
+        {
+          "actionIds": [
+            "tu/cx/src/build.cpp"
+          ],
+          "after": "43fead841fda2b6e6b2a02dfbbd44907441205c56b7dcf576142b15f0aa3d4a7",
+          "before": "4f58e68777e8c26b9a6206667e1a5d2f7c7d357123b311d534f7549d8f931183",
+          "path": "src/build.cpp",
+          "reason": "分解缓存验证及重算统计，减少重复依赖解析，保留输入与缺失候选复核。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/content_hash.cpp"
+          ],
+          "after": "5c6be5c1f3f0c586eeab72743bdc27be4d155fd94bf1d8562b9791882d6ba80d",
+          "before": "fdaa9f18dff691d1bbf4aa5840f708dce37cf74f6732a0a9fedc09e517de47e8",
+          "path": "src/content_hash.cpp",
+          "reason": "内容摘要只依赖字符串接口。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "f7ca633220e96bc4220e0f263f5824fbc850eaf4e732b5db29e736b898bf6e05",
+          "before": "76d3c89532bb538824a589f758c5ef6a1169e667f9f88265c5850f245516a1f9",
+          "path": "src/cps.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 81
+        },
+        {
+          "actionIds": [],
+          "after": "57c46771e72f0002062c24ee52387ab33e61c6c9748f7ed9afa9d1995d0a38a8",
+          "before": "f7dd64de58628c69b6bfa60b37236799d8fd08010fc852d93154d58eb188aab0",
+          "path": "src/cps_cmake_consumer.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/cps_command.cpp"
+          ],
+          "after": "3b9ac4b4fb0a50d584772a126d1ab5e9d8dca5e718ea24078840cc043551ae6b",
+          "before": "9926dda0dcc9e7c5c17fee16f5a2dc6f27b9ad7eb03777ae0e88ed8a8667324e",
+          "path": "src/cps_command.cpp",
+          "reason": "将 CPS 安装实现移回唯一调用单元，删除原实现头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/cps_component.cpp"
+          ],
+          "after": "d979dd700c8eaa8f475d1896101683f003b8813504ea0c18587b9ebd1bebd894",
+          "before": "bed8734d33c107ad62174e6e151dfcc1553a4f3667c6f3be503dadfc47d914d0",
+          "path": "src/cps_component.cpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": null,
+          "before": "70f0a078a55e583c34a125f76fb5d4cd1b244e7262544c4262cd3fd9fecd29ae",
+          "path": "src/cps_native_install.hpp",
+          "reason": "将 CPS 安装实现移回唯一调用单元，删除原实现头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/cps_pkgconfig_export.cpp"
+          ],
+          "after": "a2642581e3dbc4818e9f4dbace4ae00692dc9cedd475f81698ef22d84fb1fc14",
+          "before": "48dadb53ca2970d51739051871391a38217c41c07edbe9dc95576c5e3fd74c7e",
+          "path": "src/cps_pkgconfig_export.cpp",
+          "reason": "直接引入移动工具及 Windows 路径处理所需标准头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "7d927313ad3fdee3830844a34ede7edbee77233c52a02fc2b97d9cb458fd87dd",
+          "before": "1fca34736d411394379fc77882ca227b661566e30662459a261f84a56b53c9d4",
+          "path": "src/cps_pkgconfig_export.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/cps_relocatable_install_paths.cpp"
+          ],
+          "after": "f9847f18778613a2b57386eaeda2b1efec4124a4736d8a458b0b44c48eebc71a",
+          "before": "3350aa7206947e8b2b80bb3aec1996f282009684a12abff19468761d771e328c",
+          "path": "src/cps_relocatable_install_paths.cpp",
+          "reason": "直接引入移动工具及 Windows 路径处理所需标准头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "85fc9bf85deab36efecfed696bcb8af41e50b94199500f2bb638be107743d131",
+          "before": "883dfebdaff88b9192476f36bbc601db72dd84ec71db7d0c5ab1bada819d6111",
+          "path": "src/cps_relocatable_install_paths.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "3a1dd252aa51d76ca7ff978227fc04d97d3786ff6a2cc1e585ba7d3a6c05d14c",
+          "before": "d53e97e9e77ddbf250ee42d1918aee75229df1719d2c4f5b6b910f71ff6faad5",
+          "path": "src/cps_search_work.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "481815eab49424a159139a553b6a1ec65115f874028dd8d08b634262cdcdd6a1",
+          "before": null,
+          "introducedBy": "src/cps_component.cpp",
+          "path": "src/cps_values.hpp",
+          "reason": "拆出 CPS 值类型，缩小组件读取、CMake、pkg-config、可重定位路径和搜索接口依赖。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [],
+          "after": "2439b9654b149b65111f8c0188a687f716b2a26f4332502e37ac90cc82dfc3a1",
+          "before": "eb40b73d329fc5c7e7f73ed48eb2384ea12b15eae1eda2bbb56dc5b95c3669d1",
+          "path": "src/cx.hpp",
+          "reason": "将文档、失败和路径类型从全局命令头分离，路径转换显式依赖两类接口。",
+          "wConsumers": 458
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/doc_standard.cpp"
+          ],
+          "after": "05a11e7bb44b51fd1144adc65341362937bc2036103605db41d74aa0d92617de",
+          "before": "641bdda71006f52c17de7fb836710e7052c3ad21ac62932ca809476ad2363eac",
+          "path": "src/doc_standard.cpp",
+          "reason": "将标准文档表移入实现文件，去除独立实现头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": null,
+          "before": "5e43aa66410adda30ba4f372fb79ad0ede9c1e429f4a3b635bec49238b95a629",
+          "path": "src/doc_standard.hpp",
+          "reason": "将标准文档表移入实现文件，去除独立实现头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "4ed6381c6e19b1a0adc96b3c2898de0653b0cdc3aae004bbc88d9658ed6920e4",
+          "before": null,
+          "introducedBy": "src/path_conversion.cpp",
+          "path": "src/document.hpp",
+          "reason": "将文档、失败和路径类型从全局命令头分离，路径转换显式依赖两类接口。",
+          "wConsumers": 0
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/editor_capabilities.cpp"
+          ],
+          "after": "a8f92a8bc2e4628135263ae95cd2f578b39fa42a77a8aa07ea066029e23c1c3d",
+          "before": "816dcc5e85c0daec8b0d7db90dbfac19fe72511174d4d5fa4849ce2178b36740",
+          "path": "src/editor_capabilities.cpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "eca2c939c61a74f7a80a5a8d88c954c11d346ffa924aed6590e860c4e32e9133",
+          "before": "bff9251e5f506018218a04dee5a3d58cd209ad75ff6eb7c53e567d9d6acb4413",
+          "path": "src/editor_cxtsp.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 8
+        },
+        {
+          "actionIds": [],
+          "after": "629315d603536c52d7e277cadf143b473bc2a7d00a8ac236e556f920bb21e1b9",
+          "before": "0335ba60b04e8fee19dc34a09ff55dbf7bd3b12b30f80ff21866488ee7b10927",
+          "path": "src/editor_dap_client.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "cecd73e8a40113101921b3944002f09d5d74cab1ba111c45a4f6224e0dd64726",
+          "before": "4153a8e61c83a240d8e9a3dbbe32bf1aeeff1e2b3e947892e7bc7bbac400fd28",
+          "path": "src/editor_dap_local_value_paging.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "badc9e8e5a437a2d719b1b23ca1a4ad7af20e3076f88b007a546f2360fa80ffa",
+          "before": "62d86a26a327104a71f61db8401821db2c3f5adf72e5f5af7ca2816976b68816",
+          "path": "src/editor_dap_value_views.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 8
+        },
+        {
+          "actionIds": [],
+          "after": "1ea0c3d6ec1baf5a3719c173cd939c0b003edd7af73a640bd3a00fcd9172878f",
+          "before": "d523b93ae44a6f0f5e7c0521e444a405f56a2aa83fe21c3900ed036eca470b5f",
+          "path": "src/editor_ipc.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 5
+        },
+        {
+          "actionIds": [],
+          "after": "e71e6e6c0ce5c240790b103a2021dc2789e0e013d118925f3333672a8a805e64",
+          "before": "dbced44a586823de63c3af0e51e21e0e0d566a3794b79a9bbde714f2f58219d7",
+          "path": "src/editor_protocol.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 84
+        },
+        {
+          "actionIds": [],
+          "after": "e291432116a72b9ad9582855f57096bdc435ea8079889bc57360cf2eb578b920",
+          "before": "21ffbb31045d0314acfbe02159449558beaaa79d161071ddd3f827ca2b373523",
+          "path": "src/editor_regex_completion.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "16d217f330d51e40332f355220ed23dc5f6767775f3f826180886e5f143f7317",
+          "before": "6347b3b158ef6b018ed0e57acef991db3c6aba59500bddd8e203df640c6bfe13",
+          "path": "src/editor_semantic_delta.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 85
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/editor_tsp_client.cpp"
+          ],
+          "after": "e6842238563c6b56e58d5fccd44a209abd60bc326be81f106357a319f3844d90",
+          "before": "7bd3fe45bd32d1a55dd39c8cd684241f50b18f1ff48b6091d5cb22d2d30f5b23",
+          "path": "src/editor_tsp_client.cpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "f2b8e8070b80a6726f8a166040263dab14bfe343bdf8b7e8925ff3c72a0978e7",
+          "before": "68b1503f3790cff29548fb41205f0268ef868de37a3aa59d6ec8c93d7ecf3047",
+          "path": "src/editor_tsp_client.hpp",
+          "reason": "编辑器协议、调试和补全接口按需引入文档、路径和流，移除命令总头依赖。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/feature_catalog.cpp"
+          ],
+          "after": "9d19a00d58d1ecdbe4d156e1296c48ec085db43ebacc5751d9a1796b267a37cc",
+          "before": "dd3bb6e55b1020c2adafde1ef1fe991bcf8ce51c86a3c8d1a1eefd9106f49072",
+          "path": "src/feature_catalog.cpp",
+          "reason": "能力目录改用直接标准类型，不再为字符串和向量引入命令模型。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "a85d1fe67b8592b611c3756d2f93f4329fa37f327c5e0b8090bfc5b68d88d867",
+          "before": "f67af091945cb9bdc5a14639f5a8a77474a0d6cfe22563e2a24aed7c8be9f464",
+          "path": "src/feature_catalog.hpp",
+          "reason": "能力目录改用直接标准类型，不再为字符串和向量引入命令模型。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "8182ec6128b2ea834f9b3af3d091eebfbd3b4e4806a2defa83dd9091cc914744",
+          "before": "9d1f0da2a56bc741f4b6be985db5892ed3899f6640419d3a0593c5387b6016a5",
+          "path": "src/filesystem.hpp",
+          "reason": "将文档、失败和路径类型从全局命令头分离，路径转换显式依赖两类接口。",
+          "wConsumers": 458
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/msvc_compile_context_for_editor.cpp"
+          ],
+          "after": "1c8f19cd0b912fe4b941613cfc2dcc1ec236bd0316f54668100377cf167392f0",
+          "before": "21856d4c00c45b2aaff4ced04c2d3880a2a326b236716a10b670902fdf0db751",
+          "path": "src/msvc_compile_context_for_editor.cpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "1535f34b94f65352407101986b2a268b171ddff81b0ea6810d444fc203a7ca58",
+          "before": "7d26323b5b34b13dc82e15b6e93806c18d12905e8c45baad206464e4fdb51b42",
+          "path": "src/msvc_compile_context_for_editor.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/msvc_config_material_roles.cpp"
+          ],
+          "after": "f99531a04040de7641e2400fd43fdb0c7f95a27b4a246bb8610a755743c25253",
+          "before": "5c2fd9f54b701d0cc6ffcb76feb1e2c5f3fee7761297125755682258c4d52e51",
+          "path": "src/msvc_config_material_roles.cpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "d2b10b5095435746b7766ff204b50c41fe8383445ed716086ae814cd460a4d49",
+          "before": "07ff129bc61adbe9078f746a6ee907f7c0cd5a266097173976f70d70c3a420b7",
+          "path": "src/msvc_config_material_roles.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 4
+        },
+        {
+          "actionIds": [],
+          "after": "c59718d5b231d4822f2e4f67bd7ada06458015dd5ea28766cca9f380fc3c114b",
+          "before": "7ce8b2fc2cc0832d11533b6ddc42e25669d933fe739f0f59a286849db5d26cf9",
+          "path": "src/msvc_import_library_plan.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "586d8b4bdda1ec6f1c4c23deba594ca7ef16f0b2c24d01bf3a664905ec9e6825",
+          "before": "5365038abce56b7041132d99c3ab22e59bc4ac258529560fadc7d7f8f4cd1c56",
+          "path": "src/msvc_incremental.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 6
+        },
+        {
+          "actionIds": [],
+          "after": "8a26e3331351b52792ac34d77a2f856e6989999df32df5e64f834f1c91da677f",
+          "before": "17d7f0885e2dc3d886f0986813594f3e8e98b19e48551da0562c0e36d8752a1e",
+          "path": "src/msvc_library_kind.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/msvc_link_argument_roles.cpp"
+          ],
+          "after": "8e6bcc9a55fbc68baedcc7bfe79445efca412447f17500b72cd6928a68e50e6d",
+          "before": "86315bff54171f91240fa4fb0fb7c69bdfd21cfcb7c4d3d6627510a8f8f06b96",
+          "path": "src/msvc_link_argument_roles.cpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "cf4542c039e8a64d4070691b357bacfb65b6f2d105978e8d13c077f0762ea7cb",
+          "before": "1b100d1ac80b01af4beac4fc229288d8c8e88ee52e73ead90039e5432cf12c7c",
+          "path": "src/msvc_link_argument_roles.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "e22a654ad24499f6c3f6386bfd10216f420eb8e77cec61d7eca153afa3776fa0",
+          "before": "b9b488787437624eec18736806e8336873247e1e3ceda43258974650dc739867",
+          "path": "src/msvc_linker_diagnostic_context.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 3
+        },
+        {
+          "actionIds": [],
+          "after": "28fd81881f4bbe47e83d34f14a043fd085493dbd72550dfd8ed8bb7202d77ae7",
+          "before": "dc160870e57da09f32be528549f5bc5e15d9ff0aee954659fb3f83ab14e2b3da",
+          "path": "src/msvc_material.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "c4df673f38c7b63f3d8891c751c98f91dfac8adb2a4dfcd40a8f1f5f7d86314e",
+          "before": "76964a4fa41eb68033134960b588fcf53dfd00e630ac688619f626e838ff9ea3",
+          "path": "src/msvc_module_partitions.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "facfb0855d86bb12fc048e77635951c56f48d8909ef7ea22259558f0e5818f22",
+          "before": "1e3b9557b7192a5e958f9969188281c61267caac480fa71134245c124852e9a9",
+          "path": "src/msvc_pch.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "d9a8b39d9516918770056e94793e36382ca4eb4381fd979928cac48484ec6493",
+          "before": "71eb8b307e42f281420c58ebe10f902d8d357f9b98e739fae031abd647a20e8e",
+          "path": "src/msvc_project_include_context.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "01e975583fea1367241464cea1070df7de3f9a32260b587bf45dfa8fb9deaecf",
+          "before": "87734bf38434b3782c134599b648e85e88bd03ef3c772787680aab00491924e6",
+          "path": "src/msvc_response_reader.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 4
+        },
+        {
+          "actionIds": [],
+          "after": "265ff53e74a11fb47ab5bca0e63457a323d5518c24dc97e258f11a9c3ac00506",
+          "before": "b069a1199d54a4ca13920cd6c118926bc1bbd015ba7aebdde3e5ad43aa6039f5",
+          "path": "src/msvc_runtime_dll_stage.hpp",
+          "reason": "MSVC 元数据接口按需引入路径和文档类型，参数实现显式引入工具头。",
+          "wConsumers": 3
+        },
+        {
+          "actionIds": [],
+          "after": "02175ebe5fe02e1d94047ca56967f12f30d504c5dae6b4a38df9da8ef450b069",
+          "before": "b2b6b14a2ab6a607329afbbf1f68b209cb8c530e7e317c8dacf25c8abe86f6b2",
+          "path": "src/native_incremental_cache.hpp",
+          "reason": "分解缓存验证及重算统计，减少重复依赖解析，保留输入与缺失候选复核。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "ba3f5574796a0c3aa85cdf141313dae29c5df14b2575e7f28a7a1d70baeb18c8",
+          "before": "984fba372e965465f2c65bff0b4039dbb7d8c64289e8dde78e00e01b2533ebed",
+          "path": "src/native_ordinary_execution.hpp",
+          "reason": "分解缓存验证及重算统计，减少重复依赖解析，保留输入与缺失候选复核。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/path_conversion.cpp"
+          ],
+          "after": "9cc3bca773a05a23981141e0a101652c2070cc3e4ef5d782090f650ab2e230d6",
+          "before": "87a66129fdd1bf29f60f7ca38db829c288a2a8fa1a71708f47fd58568d51661e",
+          "path": "src/path_conversion.cpp",
+          "reason": "将文档、失败和路径类型从全局命令头分离，路径转换显式依赖两类接口。",
+          "wConsumers": 1
+        }
+      ],
+      "outsideW": {
+        "support/cx/http/range_file.hpp": "范围响应成功路径取出值，保留既有错误转换。",
+        "support/cx/trace.hpp": "区分常量求值和运行时分支。"
+      },
+      "productionFiles": 2030,
+      "productionFilesSha256": "5e29e21916ac6ddd8139f48314972cde8c36400cfa6611a5e36452f541a14e62",
+      "removedInputs": 2,
+      "revision": "7be1dd98297f9b1093a62fac33beac9d8f494564",
+      "sourceActionsSha256": "4361e48a72e909dfb3eca5f900abcaacdbd7d0b639dc65e6dfffbbc4cf49d054",
+      "stage": "S40header"
+    },
+    {
+      "addedInputs": 1,
+      "changedActions": 2,
+      "changedActionsFromW": 22,
+      "changedSources": 2,
+      "changedWInputConsumers": 3,
+      "changes": [
+        {
+          "actionIds": [
+            "tu/cx/src/commands.cpp"
+          ],
+          "after": "2ff586fe5aa47338c3f8fa3dc2c1dd8ea15db250b6896acff575722817edf905",
+          "before": "556a060e3a62a5eaa9d024901698a8d5e7a542dfd75e9c2a9818e77b8d779ad9",
+          "path": "src/commands.cpp",
+          "reason": "增加显式 S40strict 入口并独立分派，普通构建与维护种子均不能充当 Strict 产品。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [
+            "tu/cx/src/main.cpp"
+          ],
+          "after": "de5f3b912c7c07202eab4903b43ec00843f5427b048f8d100b08af4f3ce0f387",
+          "before": "67044965af0a41385ad76b36b85b5ce3d888bbeafa8d88b82b75daa550d4acdc",
+          "path": "src/main.cpp",
+          "reason": "增加显式 S40strict 入口并独立分派，普通构建与维护种子均不能充当 Strict 产品。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "9a1fe383c01ca2abe3baacce806b8b7eca4eba657167016cce38d9170f409483",
+          "before": "2dcd0d5ec6bf96d3c6c24613d58360dcedee55a897be1547b4456cb76f250cc7",
+          "path": "src/native_ordinary_abi.hpp",
+          "reason": "共享项目源、P1689 发现和显式 ABI 选择，禁止沿用普通的策略延期和安装包对象。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "a8e4862ae311f103f5ec084736f84180e6eea3b53a71eaf98bd89e459fd52284",
+          "before": "5f3cd04c7f7b6b69828df8a080b4d66e8c52dbf6efaf7bc5a56ef512d1e15579",
+          "path": "src/native_ordinary_module_graph.hpp",
+          "reason": "共享项目源、P1689 发现和显式 ABI 选择，禁止沿用普通的策略延期和安装包对象。",
+          "wConsumers": 1
+        },
+        {
+          "actionIds": [],
+          "after": "0cdd1edf7e52b8b2058e1abcec93e3a5e161a797b20537a4d841e569f81760c4",
+          "before": "38d3542642faf23402ddafb2ee8b9b5022f8a260724d067c73c318bfd26386b1",
+          "path": "src/native_package_dag.hpp",
+          "reason": "共享项目源、P1689 发现和显式 ABI 选择，禁止沿用普通的策略延期和安装包对象。",
+          "wConsumers": 2
+        },
+        {
+          "actionIds": [],
+          "after": "ea5eee1ad355c545837e8260078291cea4870e226525694594cabab54b8205d9",
+          "before": null,
+          "introducedBy": "src/commands.cpp",
+          "path": "src/native_strict_bootstrap.hpp",
+          "reason": "建立独占尝试目录，逐单元传递 --strict 并保存原始证据，跨单元及共享 ABI 未证即停。",
+          "wConsumers": 0
+        }
+      ],
+      "outsideW": {},
+      "productionFiles": 2031,
+      "productionFilesSha256": "342bac247152beea0760ecacdbd5b5003664e0767ff1fc24517d5fef33a38eb3",
+      "removedInputs": 0,
+      "revision": "285c0eff64b74be3861a0e6fb82b8dd1e2812fcb",
+      "sourceActionsSha256": "9c969cbe0707391fcd971a59730369a0e48b943479bed02b704364c9599f2785",
+      "stage": "S40strict"
+    }
+  ],
+  "strictProductAccepted": false,
+  "strictSnapshot": {
+    "attemptSha256": "aaf6fd49e639c9ffe3687d801a46ef74d6b732307713b90d804dc2c8f7f5f1d8",
+    "attempted": 1,
+    "first": {
+      "code": "CXN0001",
+      "column": 1,
+      "diagnostics": 64,
+      "id": "tu/cx-analyzer/support/cx/analyzer/context.cpp",
+      "line": 299,
+      "sdkFile": "usr/lib/cxc/freestanding-errno/include/cx/cerrno.hpp"
+    },
+    "linked": false,
+    "observationSha256": "2ec98dff24e097be7bd785883c1f69a4385d4ceea9dafc32bb2d3a0f5e01b6b0",
+    "planSha256": "401b98c227a652a4374ba44186bb7dcad24f94689839b3edea0b3a7d3d67a9a0",
+    "planned": 958,
+    "productAccepted": false,
+    "productionFiles": 2031,
+    "productionFilesSha256": "342bac247152beea0760ecacdbd5b5003664e0767ff1fc24517d5fef33a38eb3",
+    "rejected": 1,
+    "reused": 0,
+    "scheduledOrderChanges": [
+      {
+        "authored": "tu/cx-model/support/cx/model.capnp.bound_stream.cppm",
+        "position": 108,
+        "scheduled": "tu/cx-model/support/cx/model.capnp.rpc.cppm"
+      },
+      {
+        "authored": "tu/cx-model/support/cx/model.capnp.rpc.cppm",
+        "position": 109,
+        "scheduled": "tu/cx-model/support/cx/model.capnp.schema.cppm"
+      },
+      {
+        "authored": "tu/cx-model/support/cx/model.capnp.schema.cppm",
+        "position": 110,
+        "scheduled": "tu/cx-model/support/cx/model.capnp.standard.rpc.cppm"
+      },
+      {
+        "authored": "tu/cx-model/support/cx/model.capnp.standard.rpc.cppm",
+        "position": 111,
+        "scheduled": "tu/cx-model/support/cx/model.capnp.stream.cppm"
+      },
+      {
+        "authored": "tu/cx-model/support/cx/model.capnp.stream.cppm",
+        "position": 112,
+        "scheduled": "tu/cx-model/support/cx/model.capnp.bound_stream.cppm"
+      }
+    ],
+    "seedKind": "maintenance-mixed-ordinary",
+    "stage": "S40strict",
+    "unattempted": 957
+  },
+  "strictSnapshotSha256": "6b7769793aa675836e18839536d8024417acee65cd2e61433ad8a0efd54e433d"
+}

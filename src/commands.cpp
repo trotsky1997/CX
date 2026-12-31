@@ -3,6 +3,7 @@
 #include "native_module_batch.hpp"
 #include "native_strict_module_execution.hpp"
 #include "native_package_dag.hpp"
+#include "native_strict_bootstrap.hpp"
 #include "project_model_work.hpp"
 #include "project_selection.hpp"
 #include "native_cxc_profile.hpp"
@@ -237,7 +238,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     enforce_features(plan, compiler, effective);
     bool preview = opt.dry && (opt.command == "pack" || opt.api_check);
     if (!single && (!preview || opt.locked)) {
-        if(ordinary_native_dag(opt) || native_module_batch_requested(plan) || native_sdk_module_requested(plan))update_package_lock(plan,opt);
+        if(ordinary_native_dag(opt) || native_strict_bootstrap(opt) || native_module_batch_requested(plan) || native_sdk_module_requested(plan))update_package_lock(plan,opt);
         else update_lock(plan, compiler, opt);
     }
     if (opt.command == "fetch" || opt.command == "update" || opt.command == "sync") {
@@ -258,6 +259,7 @@ int work_impl(const Plan &plan, const Options &opt, bool single) {
     // A validated S40 graph records categorized dependency policies in
     // deferredSafety. Running a Strict audit here would change build to
     // check, discarding the selected module graph and runtime ABI.
+    if(native_strict_bootstrap(effective))return execute_native_strict_bootstrap(plan,compiler,effective);
     if(native_ordinary_bootstrap(effective))return execute(plan,compiler,effective);
     return run_checked(plan, compiler, effective);
 }
@@ -498,8 +500,9 @@ void select_runtime(Compiler &cc, const Plan &plan, const Options &opt) {
 Compiler compiler_for(const Plan &plan, const Options &opt) {
     if (opt.impact_facts && !native_ordinary_bootstrap(opt))
         fail("facts","--impact requires the offline ordinary Native bootstrap without --typed-facts");
-    if (!opt.bootstrap_stage.empty() && !native_ordinary_bootstrap(opt))
-        fail("dag","--bootstrap-stage S40 requires --offline --mode ordinary-native build or test on the CPU");
+    if (!opt.bootstrap_stage.empty() && !native_bootstrap_dag(opt))
+        fail("dag","bootstrap requires an offline CPU build: S40 uses --mode ordinary-native (also test), "
+                   "S40strict requires --mode compile --compiler cxc --compile-device cpu");
     const bool cpp2=native_cpp2_requested(plan,opt);
     if(cpp2) {
         if(!native_strict_request(opt) && !ordinary_native_dag(opt))
@@ -519,17 +522,17 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
     if(sdk_system)native_sdk_system_application(plan,opt);
     const bool sdk_network=native_sdk_network_requested(plan);
     if(sdk_network)native_sdk_network_application(plan,opt);
-    if(ordinary_native_dag(opt))validate_native_package_dag(plan,opt);
+    if(ordinary_native_dag(opt) || native_strict_bootstrap(opt))validate_native_package_dag(plan,opt);
     const auto sdk_module_component=native_sdk_module_component(plan);
     const bool sdk_module=!sdk_module_component.empty();
     if(sdk_module)(void)native_sdk_module_application(plan,opt);
     // S40 handles named interfaces and source packages in a single DAG.
-    const bool module_batch=!native_ordinary_bootstrap(opt) && native_module_batch_requested(plan);
-    const bool strict_module_group=native_strict_module_requested(plan,opt);
+    const bool module_batch=!native_bootstrap_dag(opt) && native_module_batch_requested(plan);
+    const bool strict_module_group=!native_strict_bootstrap(opt) && native_strict_module_requested(plan,opt);
     if(module_batch&&!strict_module_group)(void)native_module_batch_application(plan,opt);
     const auto selected=choose_compiler(plan,opt);
     Compiler target(sdk_module?(sdk_module_component=="core-module"?"native-sdk-core-module":"native-sdk-modules"):
-                    (runtime_obligations||native_ordinary_bootstrap(opt))?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
+                    (runtime_obligations||native_bootstrap_dag(opt))?"native-sdk-freestanding-runtime":sdk_headers?"native-sdk-core-headers":sdk_system?"native-sdk-system":sdk_network?"native-sdk-network":native_strict_request(opt)?"native-strict":selected,
                     plan.root,plan.target.id);
     const bool independent_native=native_cxc_sdk(target);
     if(runtime_obligations&&(!independent_native||!native_runtime_obligation_capability(target.native_sdk_discovery)))
@@ -542,7 +545,11 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
         reject_unproved_module_graph(strict_module_graph_preflight(plan,target,opt));
     if(ordinary_native_dag(opt) && !independent_native)
         fail("compiler","ordinary-native requires the independent CXCfronted SDK");
-    if (independent_native && !ordinary_native_dag(opt) && !module_batch && !sdk_module && !strict_module_group) {
+    if (native_strict_bootstrap(opt) && (!independent_native || cpp2 || sdk_module || sdk_headers ||
+        sdk_system || sdk_network || runtime_obligations ||
+        target.native_sdk_discovery.at("capabilities").at("strictScope")!="native-runtime-scope-v1"))
+        fail("safety","S40strict requires the independent Native runtime SDK and explicit C++ source inputs");
+    if (independent_native && !ordinary_native_dag(opt) && !native_strict_bootstrap(opt) && !module_batch && !sdk_module && !strict_module_group) {
         const bool importer=native_module_importer_requested(plan);
         const bool provider=native_module_provider_requested(plan);
         const bool single=provider || importer || opt.command=="run" ||
@@ -598,7 +605,7 @@ Compiler compiler_for(const Plan &plan, const Options &opt) {
 
     if (wants_resolutions(opt))
         require_resolutions(target);
-    if (!native_ordinary_bootstrap(opt) && semantic_safety(plan, opt) && !target.has_safety)
+    if (!native_bootstrap_dag(opt) && semantic_safety(plan, opt) && !target.has_safety)
         fail("safety", "CXC lacks the cxc.safety.v1 frontend. Install the matching CXC SDK.");
     if (!target.target_root.empty()) {
         bool need_host = false;

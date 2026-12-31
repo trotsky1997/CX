@@ -346,6 +346,31 @@ class InputAudit:
         self.stage = stage
         self.paths = {}
         self.files = {}
+        self.absent = set()
+
+    def strict_probes(self, dep):
+        """Even a fresh accepted action must identify missing search candidates."""
+        probes = dep["includeProbes"]
+        require(isinstance(probes, list) and type(dep["probeAttempts"]) is int and
+                len(probes) <= dep["probeAttempts"] <= 65536 and dep.get("volatileTime") is False,
+                "incomplete Strict lookup evidence")
+        consumed = {f["path"] for f in dep["inputs"]}
+        for query in probes:
+            name = query["path"]
+            require(query.get("opened") is (name in consumed), "contradictory Strict include probe")
+            if name in consumed or name in self.absent:
+                continue
+            file = Path(name)
+            actual = file.resolve()
+            require(file.is_absolute() and actual == Path(os.path.normpath(file)) and
+                    any(actual.is_relative_to(base) for base in self.roots),
+                    "noncanonical or unapproved Strict include probe")
+            try:
+                file.lstat()
+            except FileNotFoundError:
+                self.absent.add(name)
+            else:
+                raise EvidenceError("previously absent Strict include candidate now exists")
 
     def check(self, raw, row=None):
         key = raw["path"]
@@ -355,6 +380,8 @@ class InputAudit:
                 physical = published_path(row, key)
                 require(physical in self.roots, "unproved staged compiler input")
             path = regular(physical, "compiler input")
+            if self.stage == "S40strict":
+                require(path == Path(os.path.normpath(physical)), "redirected Strict compiler input")
             require(any(path.is_relative_to(root) for root in self.roots), f"unapproved compiler input {path}")
             self.paths[key] = path
             if path not in self.files:
@@ -386,6 +413,7 @@ class InputAudit:
         if self.stage == "S40":
             require(dep.get("cacheable") is True, "ordinary compile lacks reusable input proof")
         else:
+            self.strict_probes(dep)
             report = safety(row["safetyReport"], True, row["objectBytes"])
             policy, summary = report["policy"], report["summary"]
             require(policy.get("schema") == "cxc.native.safety.v1" and policy.get("frontend") == "CXCfronted" and
@@ -430,11 +458,97 @@ def v2_inventory(receipt, root):
     return output, inventory
 
 
+def strict_json_digest(value):
+    wire = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(wire.encode()).hexdigest()
+
+
+def strict_sdk_digest(sdk):
+    """Match N1/N2 by the actual installed SDK, not just a driver filename."""
+    relative = "share/cxc/sdk.json"
+    index = sdk / relative
+    require(sdk.resolve(strict=True) == sdk and regular(index, "SDK manifest") == index,
+            "noncanonical Strict SDK")
+    manifest = read_json(index)
+    require(manifest["schema"] == "cxc.sdk.v1" and manifest["frontend"] == "bin/cxc" and
+            manifest["sysroot"] == "sysroot" and manifest["host"] == "linux" and
+            manifest["triple"] == "x86_64-pc-linux-gnu", "unexpected Strict SDK manifest")
+    files = manifest["files"]
+    require(isinstance(files, dict) and 0 < len(files) <= MAX_ACTIONS and
+            relative not in files and "bin/cxc" in files, "missing Strict SDK file list or driver")
+    content = {}
+    for name in [*files, relative]:
+        path = Path(name)
+        require(not path.is_absolute() and ".." not in path.parts and path.as_posix() == name and
+                regular(sdk / path, "SDK input") == sdk / path, "noncanonical Strict SDK entry")
+        content[name] = digest(sdk / path)
+    for member in (sdk / "sysroot").rglob("*"):
+        require(not member.is_symlink() and (member.is_dir() or member.relative_to(sdk).as_posix() in files),
+                "unlisted or redirected Strict SDK member")
+    return strict_json_digest(content)
+
+
+def strict_material(row, field, path, required):
+    """A failed process may stop before creating a report, never before a declared hash."""
+    require(not path.is_symlink(), "symlinked Strict artifact")
+    if path.exists() or required:
+        require(path.is_file() and regular(path, field) == path and row.get(field) == digest(path), f"{field} differs")
+    else:
+        require(field not in row, f"{field} refers to an absent artifact")
+
+
+def strict_generation_action(row, context):
+    require(type(row.get("generation")) is int and all(row.get(k) == v for k, v in context.items()),
+            "Strict action belongs to another generation, driver or SDK")
+    payload = {k:v for k,v in row.items() if k not in ("accepted", "actionSha256")}
+    require(row.get("actionSha256") == strict_json_digest(payload), "Strict action digest mismatch")
+
+
+def strict_policy(row, edition, accepted):
+    path = Path(row["safetyReport"])
+    strict_material(row, "safetySha256", path, accepted)
+    if not path.exists():
+        require("safetyPolicy" not in row and "safetySummary" not in row, "invented Strict proof")
+        return
+    report = safety(path, accepted, row.get("objectBytes"))
+    if not report:
+        require("safetyPolicy" not in row and "safetySummary" not in row, "partial Strict proof")
+        return
+    events = read_lines(path)
+    policy, summary = report["policy"], report["summary"]
+    require(len(events) >= 2 and events[0] == policy and events[-1] == summary and
+            all(v["kind"] == "diagnostic" for v in events[1:-1]) and
+            policy.get("schema") == "cxc.native.safety.v1" and policy.get("frontend") == "CXCfronted" and
+            policy.get("scope") == "native-runtime-scope-v1" and policy.get("rulesScope") == "native-language-rules-v1" and
+            policy.get("fullStrict") is False and policy.get("cxxEdition") == edition and
+            type(policy.get("mode")) is int and type(summary.get("errors")) is int and
+            summary["errors"] == len(events)-2 and (accepted or summary["errors"] > 0) and
+            row.get("safetyPolicy", policy) == policy and row.get("safetySummary", summary) == summary,
+            "mismatched Strict policy, edition, diagnostics or summary")
+    if not accepted and row.get("diagnosticFacts") and Path(row["diagnosticFacts"]).is_file():
+        diag = read_json(row["diagnosticFacts"])
+        if diag.get("complete") is True:
+            errors = [event for event in diag["diagnostics"] if event["severity"] == "error"]
+            require(len(errors) == len(events)-2, "different Strict error count in diagnostic and safety files")
+            for left, right in zip(errors, events[1:-1]):
+                location = left.get("location")
+                require(left.get("stage") == "strict" and left.get("code") == right["code"] and
+                        left.get("message") == right["message"] and
+                        (location is None or all(location[key] == right[key] for key in ("file", "line", "column"))),
+                        "mismatched Strict diagnostic and safety reports")
+
+
 def v2_generation(g, producer, sysroot, root, out, inventory, stage, component):
     dev = root / "dev"
     physical_elf(producer, 2, allow_pie_seed=out.name == "generation1")
     require(g["producer"] == str(producer) and g["producerSha256"] == digest(producer) and
             g["stage"] == stage, "generation producer, SHA or stage mismatch")
+    if stage == "S40strict":
+        context = {"stage":stage, "generation":int(out.name[-1]), "producer":str(producer),
+                   "producerSha256":g["producerSha256"], "sysroot":str(sysroot),
+                   "sdkComponent":component, "sdkSha256":strict_sdk_digest(sysroot.parent)}
+        require(type(g.get("generation")) is int and all(g.get(k) == v for k,v in context.items()),
+                "Strict generation context differs from physical producer and SDK")
     version = g["version"]
     recorded(version, [producer, "--backend=native", "--version", "--json"], dev, out / "version")
     if version["accepted"]:
@@ -460,6 +574,16 @@ def v2_generation(g, producer, sysroot, root, out, inventory, stage, component):
                      f"--dependency-facts={folder / 'dependencies.json'}",
                      "-c", item["source"], "-o", folder / "unit.obj"])
         recorded(row, argv, dev, folder / "compile")
+        if stage == "S40strict":
+            strict_generation_action(row, context)
+            require(row["safetyReport"] == str(folder / "safety.jsonl") and
+                    row["diagnosticFacts"] == str(folder / "diagnostics.json") and
+                    row["dependencyFacts"] == str(folder / "dependencies.json") and
+                    row["object"] == str(folder / "unit.obj"), "Strict generation artifact path mismatch")
+            strict_policy(row, 29, row["accepted"])
+            if row["rc"] != 0:
+                require(not os.path.lexists(folder/"dependencies.json"),
+                        "rejected Strict action published successful dependency evidence")
         if row["accepted"]:
             audit.object(row, item["sha256"])
     link, execution = g["link"], g["test"]
@@ -469,6 +593,12 @@ def v2_generation(g, producer, sysroot, root, out, inventory, stage, component):
         facts = out / "link.json"
         recorded(link, [*base, "--linker=cxclinker", "--link-facts", facts,
                         *(entry["object"] for entry in rows), "-o", binary], dev, out / "link")
+        if stage == "S40strict":
+            strict_generation_action(link, context)
+            require(link["inputsSha256"] == strict_json_digest([r["actionSha256"] for r in rows]),
+                    "Strict internal link is bound to a different ordered compile set")
+            strict_material(link, "factsSha256", facts, link["accepted"])
+            strict_material(link, "outputSha256", binary, link["accepted"])
         require(link["facts"] == link["linkFacts"] == str(facts) and link["output"] == str(binary),
                 "wrong internal linker proof or binary path")
         if link["accepted"]:
@@ -510,6 +640,9 @@ def v2_generation(g, producer, sysroot, root, out, inventory, stage, component):
                 (sdk / "sysroot").resolve(strict=True) == sdk / "sysroot" and
                 regular(driver, "installed driver") == driver and not driver.samefile(producer) and
                 digest(driver) == g["binarySha256"], "fresh installed compiler or SDK mismatch")
+        if stage == "S40strict":
+            require(g["installedSdkSha256"] == strict_sdk_digest(sdk), "changed installed Strict SDK")
+            observed["installedSdkSha256"] = g["installedSdkSha256"]
         observed.update(installedDriver=str(driver), installedSysroot=str(sdk / "sysroot"))
     else:
         require(not g.get("installedDriver") and not g.get("installedSysroot"), "unproved installed driver")
@@ -548,6 +681,8 @@ def observe_cxc_v2(receipt, stage):
                     "notAttempted":len(inventory),"link":None,"binary":None,"test":None}, "invalid unstarted generation")
             continue
         require(number == 1 or generations and generations[0]["accepted"], "generation2 requires a tested N1 SDK")
+        if stage == "S40strict" and number == 2:
+            require(current["sdkSha256"] == generations[0]["installedSdkSha256"], "N2 did not consume N1 SDK")
         observed = v2_generation(current, producer, sysroot, root, out / name, inventory, stage, component)
         generations.append(observed)
         if observed["accepted"]:
@@ -1223,6 +1358,209 @@ def cx_v2_closure(receipt, observed, stage):
         observed["sharedLibraries"] = shared_objects(link["argv"], facts["proof"])
 
 
+def strict_identity(row, path):
+    require(regular(path, "Strict physical input") == path, "noncanonical Strict physical input")
+    stat = path.stat()
+    require(row == {"path":str(path), "device":stat.st_dev, "inode":stat.st_ino, "bytes":stat.st_size,
+                    "digest":digest(path)}, "changed Strict physical identity")
+
+
+def strict_compile_base(driver, root, config, includes):
+    """Reconstruct the ordered CX Linux source and language contract, before P1689 or Strict."""
+    native = config["native"]
+    mode = "gnu++" if native.get("gnu") else "c++"
+    args = [str(driver), "-std=" + mode + str(config["cpp"]), "-fdiagnostics-color=never",
+            "--backend=native", "--compile-device=cpu", "-nostdinc", "-nostdinc++",
+            "--sysroot=" + str(driver.parent.parent / "sysroot"), "-O0", "--target=linux",
+            "-ffreestanding", "--sdk-component=freestanding-runtime",
+            *ordinary_language_arguments(config.get("requires", {}))]
+    platform = native.get("target", {}).get("linux-x64", {})
+    for fields in (native.get("common", {}), native.get("dev", {}), platform.get("common", {})):
+        for flag in fields.get("flags", []):
+            require(flag in ("-Wall", "-Wextra", "-Wpedantic"), "unknown production flag")
+            args.append(flag)
+        args.extend("-D" + value for value in fields.get("defines", []))
+        for name, flag in (("includes", "-I"), ("systemIncludes", "-isystem")):
+            for relative in fields.get(name, []):
+                directory = (root / relative).resolve(strict=True)
+                require(directory.is_relative_to(root) and directory.is_dir(), "foreign project include")
+                args.extend([flag, str(directory)])
+    for directory in includes:
+        args.extend(["-I", directory])
+    return args
+
+
+def strict_schedule(report, plan, inventory, root, driver, includes, scans):
+    """A scan binds discovery and ordering only. It never substitutes for a Strict BMI."""
+    require(plan["format"] == "cx-plan/1" and plan["roots"] == ["cx"] and plan["status"] == "planned" and
+            plan["order"] == inventory["order"] and len(set(plan["order"])) == len(plan["order"]) and
+            set(plan["order"]) == set(plan["packages"]), "Strict package selection changed")
+    expected = {}
+    for name in plan["order"]:
+        package = plan["packages"][name]
+        config = package["config"]
+        require(package.get("registry") is None and (root / package["path"]).resolve().is_relative_to(root),
+                "Strict package is not local")
+        for rel in config["native"]["sources"]:
+            aid = f"tu/{name}/{rel}"
+            source = actual_source(root / rel, root)
+            require(aid not in expected and source == root / rel, "duplicate or redirected Strict source")
+            expected[aid] = (name, rel, str(source), config)
+    require([(k,v[0],v[2]) for k,v in expected.items()] ==
+            [(a["id"],a["target"],a["source"]) for a in inventory["actions"]],
+            "Strict inventory differs from the authored source plan")
+    pending = {option(s["argv"], "-fdeps-target"):s for s in scans}
+    require(len(pending) == len(scans), "repeated Strict dependency scan")
+    schedule = report["schedule"]
+    require(len(schedule) == report["planned"] == len(expected) and
+            {item["id"] for item in schedule} == set(expected), "incomplete Strict source schedule")
+    positions = {v:i for i,v in enumerate(plan["order"])}
+    ready = set()
+    jobs = []
+    previous = 0
+    for item in schedule:
+        name, rel, source, config = expected[item["id"]]
+        require(previous <= positions[name], "Strict package order changed")
+        previous = positions[name]
+        base = strict_compile_base(driver, root, config, includes)
+        native = config["native"]
+        cwd = (root / native.get("directory",".")).resolve(strict=True)
+        require(cwd.is_dir() and cwd.is_relative_to(root), "foreign Strict working directory")
+        scan, module, imports = item["moduleScan"], item["module"], item["imports"]
+        require(isinstance(imports, list) and isinstance(module, str) and
+                bool(module) == (rel in native.get("moduleInterfaces", {})) and
+                len(set(imports)) == len(imports) and set(imports) <= ready and module not in ready,
+                "unbound, repeated or undeclared Strict module")
+        if scan is None:
+            require(not module and not imports and not rel.endswith(".cppm"), "missing module scan")
+        else:
+            raw = json.dumps([name, rel, [*base[1:], "-c", source]], ensure_ascii=False, separators=(",", ":"))
+            target = hashlib.sha256(raw.encode()).hexdigest() + ".o"
+            event = pending.pop(target, None)
+            require(native.get("modules") is True and event and event["cwd"] == str(cwd),
+                    "module scan not bound to production arguments")
+            args = event["argv"]
+            require(args == [*base, "-fmodules-ts", "-E", "-fdeps-format=cxc-p1689r5",
+                             "-fdeps-file="+option(args,"-fdeps-file"), "-fdeps-target="+target,
+                             "-x","c++",source,"-o",option(args,"-o")], "unexpected Strict module scan")
+            edges = scan["rules"][0]["x-cxc-imports"]
+            require([e["logical-name"] for e in edges] == imports and
+                    all(set(e) == {"logical-name","reexport"} and type(e["reexport"]) is bool and
+                        (module or not e["reexport"]) for e in edges), "mismatched ordered imports")
+            rule = {"primary-output":target, "x-cxc-imports":edges}
+            if module:
+                rule["provides"] = [{"logical-name":module, "is-interface":True}]
+                ready.add(module)
+            if imports:
+                rule["requires"] = [{"logical-name":v} for v in sorted(imports)]
+            require(scan == {"version":1, "revision":0, "rules":[rule]}, "inconsistent P1689 result")
+        jobs.append((item, name, source, config["cpp"], str(cwd), base))
+    require(not pending, "extra Strict module scans")
+    return jobs
+
+
+def strict_job(row, process, job, folder, audit):
+    item, package, source, edition, cwd, base = job
+    require(not item["imports"], "unproved cross-unit Strict import")
+    files = {"object":"unit.o", "diagnosticFacts":"diagnostics.json", "dependencyFacts":"dependencies.json",
+             "safetyReport":"safety.jsonl", "stdout":"stdout", "stderr":"stderr"}
+    options = ["--strict", "--safety-report="+str(folder/"safety.jsonl"),
+               "--dependency-facts="+str(folder/"dependencies.json"),
+               "--diagnostic-facts="+str(folder/"diagnostics.json")]
+    module = item["module"]
+    if module:
+        files.update(bmi="unit.bmi", moduleFacts="module.json")
+        options.extend(["--module-provider="+module, "--module-bmi="+str(folder/"unit.bmi"),
+                        "--module-facts="+str(folder/"module.json")])
+    expected = [*base, *options, "-c", source, "-o", str(folder/"unit.o")]
+    require(row.get("module","") == module and all(row[k] == str(folder/v) for k,v in files.items()) and
+            row["id"] == item["id"] and row["target"] == package and row["source"] == source and
+            row["argv"] == process["argv"] == expected and row["cwd"] == process["cwd"] == cwd and
+            row["exitCode"] == process["exitCode"] and not any(k in row for k in ("stagedObject","stagedOutput")),
+            "Strict invocation, source, outputs or process outcome differ")
+    strict_identity(row["sourceIdentity"], Path(source))
+    require(row["sourceSha256"] == row["sourceIdentity"]["digest"], "Strict source digest differs")
+    for key in ("stdout", "stderr"):
+        strict_material(row, key+"Sha256", folder/key, True)
+    accepted = row["exitCode"] == 0
+    strict_material(row, "diagnosticSha256", folder/"diagnostics.json", accepted)
+    strict_policy(row, edition, accepted)
+    if not accepted:
+        require(all(not os.path.lexists(folder/name) for name in ("unit.o","unit.bmi","module.json","dependencies.json")),
+                "rejected Strict action published material")
+        return
+    require(row["validated"] is True, "unverified successful Strict action")
+    audit.object(row, row["sourceSha256"])
+    if module:
+        strict_material(row, "moduleSha256", folder/"module.json", True)
+        strict_material(row, "bmiSha256", folder/"unit.bmi", True)
+        facts = read_json(folder/"module.json")
+        require(facts["schema"] == "cxc.native-module-provider.v1" and facts["scope"] == "native-module-provider-v1" and
+                facts["target"] == "linux-x64" and facts["cxxEdition"] == edition and
+                facts["accepted"] is facts["validatedBmi"] is facts["validatedObject"] is True and
+                all(facts[k] == row[k] for k in ("module","source","object","bmi","objectBytes")) and
+                facts["bmiBytes"] == (folder/"unit.bmi").stat().st_size > 0 and
+                facts["exportedFunctions"] == len(facts["exportRecords"]) > 0 and
+                facts["typedDeclarations"] == facts["exportedFunctions"] + facts["privateFunctions"],
+                "mismatched Strict provider proof")
+
+
+def strict_cx_attempt(receipt):
+    """Verify a non-promoting, serial prefix. This cannot authorize linkage or product use."""
+    root = Path(receipt["sourceRoot"]).resolve(strict=True)
+    producer = regular(receipt["seedCompiler"], "Strict producer")
+    sysroot = producer.parent.parent / "sysroot"
+    build, plan = receipt["build"], receipt["plan"]
+    inventory = receipt["sourceInventory"]
+    require(producer.name == "cxc" and producer.parent.name == "bin" and sysroot.is_dir() and
+            inventory.get("complete") is True and receipt["status"] == "blocked" and
+            build["cwd"] == plan["cwd"] == str(root) and cx_trace(plan, producer) == ([], []),
+            "Strict attempt lacks a canonical plan and SDK")
+    plan_doc = read_json(plan["stdout"])
+    summary, processes, links = trace_summary(build["trace"], build["argv"], root, producer)
+    require(all(build.get(k) == v for k,v in summary.items()) and
+            build["timedOut"] is False and summary["tracedExitCode"] == build["exitCode"] != 0 and
+            not links and not summary["unexpectedProcesses"] and not summary["externalConnectAttempts"],
+            "unverified Strict child, link or external connection")
+    for key in ("stdout","stderr"):
+        require(digest(regular(build[key], key)) == build[key+"Sha256"], "Strict build output changed")
+    pointer = read_json(build["stdout"])["safety"]["nativeStrictBootstrap"]
+    folder = Path(pointer["path"]).parent
+    require(folder.parent == root/".cx/native-strict-bootstrap" and folder.resolve(strict=True) == folder,
+            "wrong Strict attempt directory")
+    strict_identity(pointer, folder/"attempt.json")
+    report = read_json(pointer["path"])
+    require(report["schema"] == "cx.native-strict-bootstrap-attempt.v1" and report["status"] == "blocked" and
+            report["stage"] == "S40strict" and report["target"] == "linux-x64" and report["reused"] == 0 and
+            report["sourceRoot"] == str(root) and report["linked"] is False and report["sysroot"] == str(sysroot)
+            and report["sdkComponent"] == "freestanding-runtime", "wrong Strict attempt identity")
+    strict_identity(report["producer"], producer)
+    require(report["producer"]["digest"] == receipt["seedCompilerSha256"] and
+            digest(Path(receipt["seedCx"])) == receipt["seedCxSha256"] and
+            receipt["sdkSha256"] == strict_sdk_digest(producer.parent.parent),
+            "Strict SDK, driver or orchestration seed changed")
+    policies = {name:pkg["config"]["safety"] for name,pkg in plan_doc["packages"].items()
+                if "safety" in pkg["config"]}
+    require(report["requiredSafety"] == policies, "Strict package obligations differ")
+    includes, _, libraries = cx_abi(receipt["abiFile"], plan_doc)
+    require(digest(Path(receipt["abiFile"])) == receipt["abiSha256"] and
+            [i["path"] for i in report["abiInputs"]] == [receipt["abiFile"], *libraries], "Strict ABI differs")
+    for identity in report["abiInputs"]:
+        strict_identity(identity, Path(identity["path"]))
+    cx_auxiliary_jobs(build, producer, [dict(a,argv=[]) for a in inventory["actions"]])
+    schedule = strict_schedule(report, plan_doc, inventory, root, producer, includes, build["moduleScans"])
+    rows = report["actions"]
+    require(len(processes) == len(rows) == report["attempted"] <= len(schedule) and
+            report["unattempted"] == len(schedule)-len(rows) and all(r["exitCode"] == 0 for r in rows[:-1]) and
+            ((rows and rows[-1]["exitCode"] != 0) or len(rows)==len(schedule) or schedule[len(rows)][0]["imports"]),
+            "unaccounted Strict actions or invalid serial stopping point")
+    audit = InputAudit([root, sysroot, *map(Path, includes)], "S40strict")
+    for i, (row, process) in enumerate(zip(rows, processes)):
+        strict_job(row, process, schedule[i], folder/str(i), audit)
+    return rows, {"evidence":pointer,"verifiedInputs":len(audit.files),"stage":report["stage"],
+                  "safety":"strict","reason":report["reason"],"sharedAbiProved":False}
+
+
 def observe_cx(receipt):
     version, stage = profile(receipt, "cx")
     require(receipt.get("product") == "cx", "unexpected CX product")
@@ -1248,8 +1586,26 @@ def observe_cx(receipt):
             "unknown CX inventory provenance")
     probe=receipt.get("entryProbe")
     attempts=[probe] if probe else []
+    prefix = None
+    if version == 2 and not entry_only and "--bootstrap-stage" in build["argv"]:
+        require(option(build["argv"], "--bootstrap-stage") == stage, "wrong CX bootstrap stage")
+    if version == 2 and stage == "S40strict":
+        require(not receipt.get("nativeClosure") and not receipt.get("productExecution"),
+                "Strict shared ABI and cross-unit program proof are not yet supported")
+        if not entry_only:
+            args = build["argv"]
+            require(option(args,"--mode")=="compile" and option(args,"--bootstrap-stage")=="S40strict" and
+                    option(args,"--compiler")=="cxc" and option(args,"--compile-device")=="cpu" and
+                    "--diagnostic-facts" in args and "--rebuild" in args and "--strict" not in args and
+                    build["exitCode"] != 0 and build["nativeLinks"] == 0,
+                    "expected an explicit non-promoting Strict bootstrap")
+            if build["nativeCompiles"] or not probe:
+                require(not probe, "entry probe cannot replace a canonical Strict action")
+                attempts, prefix = strict_cx_attempt(receipt)
     observed=observe_product("cx",receipt["sourceRoot"],receipt["seedCompiler"],inventory["kind"],
         inventory["actions"],attempts,inventory_complete=False,stage=stage)
+    if prefix:
+        observed.update(prefix)
     closure=receipt.get("nativeClosure")
     if closure:
         require(complete and plan["exitCode"]==0 and build["exitCode"]==0,

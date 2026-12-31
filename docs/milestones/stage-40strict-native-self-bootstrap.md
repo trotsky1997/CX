@@ -1,6 +1,6 @@
 # S40strict · 双仓 Native Strict 自举
 
-**冻结中**　S40 普通 Native 的 G0–G6、[S40blood](stage-40blood-incremental-verification.md) 与 [S40header](stage-40header-header-scalability.md) 分别通过并完成双仓交付后启动。S40strict 通过后才进入 S40A。原 S01–S64 编号不变，连同 S40blood、S40header、S40strict、S40A、S40B、S40C 共 70 个正式验收关口。
+**进行中**　S40 普通 Native 的 G0–G6、[S40blood](stage-40blood-incremental-verification.md) 与 [S40header](stage-40header-header-scalability.md) 已分别完成双仓交付。S40strict 通过后才进入 S40A。原 S01–S64 编号不变，连同 S40blood、S40header、S40strict、S40A、S40B、S40C 共 70 个正式验收关口。
 
 ## 归属与证据
 
@@ -10,7 +10,7 @@
 
 ## 必须重跑的完整门槛
 
-- [ ] G0 固定已交付 S40 的真实生产清单，随实际源码和功能变动逐项解释差异，使用独立输出目录和阶段身份。
+- [x] G0 固定已交付 S40 的[真实生产清单](../drafts/s40strict-cx-g0.md)，随实际源码和功能变动逐项解释差异，使用独立输出目录和阶段身份。
 - [ ] G1 复核运行时、SDK、容器、I/O、线程、TLS、异常和分配路径上的 Strict 前置条件，保留原始生产调用和边界负测。
 - [ ] G2 验证下表 M09 的全生产闭包。覆盖模块、普通 TU、导入导出、依赖失效及跨过程证明，未知事实须拒绝。
 - [ ] G3 真实 C0 以 Native Strict 编译所有 CXC 必需生产单元，内部链接 N1 并执行产品测试。
