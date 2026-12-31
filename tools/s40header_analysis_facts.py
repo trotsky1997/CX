@@ -124,7 +124,16 @@ class Live:
             prefixes = self.per_source[dep["source"]]
             for field in ("inputs", "includeProbes"):
                 for row in dep[field]:
-                    require(row["path"].startswith(prefixes), "outside this action's roots")
+                    name = row["path"]
+                    require(name.startswith(prefixes), "outside this action's roots")
+                    # A different action may allow a broader root. A spelling
+                    # must never leave its own root, even transiently via '..'.
+                    if "/../" in name:
+                        prefix = next(p for p in prefixes if name.startswith(p))
+                        depth = 0
+                        for part in name[len(prefix):].split("/"):
+                            depth += -1 if part == ".." else 1
+                            require(depth >= 0, "escaped action root")
         changed = set()
         if dep["volatileTime"]:
             changed.add("volatile-time")

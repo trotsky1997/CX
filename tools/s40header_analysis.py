@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Schedule the frozen Linux Native workload with fresh per-TU results.
+"""Schedule the frozen Linux Native workload. Analysis always runs afresh.
 
-Only CXC may share a prefix inside a new invocation. An earlier receipt can
-order work or be audited separately. It never removes a requested action.
+CXC can share prefixes within an invocation. Opt-in object builds also
+verify cacheable compile inputs and original outputs across invocations.
 """
 from __future__ import annotations
 
@@ -367,14 +367,29 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--define", action="append", default=[], help="additional explicit macro")
     parser.add_argument("--allow-source-edits", action="store_true")
+    parser.add_argument("--reuse-objects", action="store_true",
+                        help="compile only, retain verified cacheable objects from a pinned build")
+    parser.add_argument("--workspace", action="append", default=[], metavar="GRAPH=PATH",
+                        help="with --reuse-objects, relocate x1 or n2 to a physical workspace")
     parser.add_argument("--verify-solo", nargs="+", metavar="ACTION", help="also run these actions independently")
     parser.add_argument("--previous", type=Path, help="receipt.json from a successful run")
     parser.add_argument("--previous-sha256", help="separately retained receipt digest")
     args = parser.parse_args()
     if ((args.previous is None) != (args.previous_sha256 is None)) or (args.audit_only and not args.previous):
         parser.error("provide --previous and --previous-sha256 together, required for --audit-only")
+    if args.workspace and not args.reuse_objects:
+        parser.error("--workspace requires --reuse-objects")
+    execute = run
+    if args.reuse_objects:
+        if args.mode != "compile":
+            parser.error("--reuse-objects only admits compile actions")
+        if __package__:
+            from . import s40header_analysis_objects
+        else:
+            import s40header_analysis_objects
+        execute = s40header_analysis_objects.run
     try:
-        print(f.encode(run(args)).decode())
+        print(f.encode(execute(args)).decode())
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError,
             RecursionError, subprocess.SubprocessError) as exc:
         print(f"Native observation rejected: {exc}", file=sys.stderr)

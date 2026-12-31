@@ -4,6 +4,7 @@
 import copy
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +12,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import s40header_analysis as cli
+import s40header_analysis_objects as objects
 import s40header_analysis_facts as f
 
 
@@ -113,6 +115,70 @@ class Physical(unittest.TestCase):
         live.verify(self.dep)
         with self.assertRaises(ValueError):
             live.verify(dep)
+
+
+    def test_repeated_parent_crossing_a_broader_root(self):
+        live = f.Live([self.root.parent, self.root], {str(self.source): (str(self.root)+"/",)})
+        dep = copy.deepcopy(self.dep)
+        dep["includeProbes"][0]["path"] = str(self.root/".."/self.root.name/"absent.hpp")
+        with self.assertRaises(ValueError):
+            live.verify(dep)
+
+    def test_generated_input_and_cache_permission(self):
+        dep = dict(self.dep, schema="cxc.native-tu-dependencies.v1", scope="native-tu-dependencies-v1",
+                   accepted=True, safety="ordinary-native", object="/a.o", objectBytes=3, cacheable=True,
+                   resourceEmbed=True, resourceInputs=[1])
+        f.dependencies(dep, str(self.source), object_file=Path("/a.o"), size=3)
+        self.assertEqual(objects.eligibility(dep), set())
+        self.assertEqual(objects.eligibility(self.dep), {"not-cacheable"})
+        volatile = dict(dep, cacheable=False, volatileTime=True)
+        self.assertEqual(objects.eligibility(volatile), {"volatile-time", "not-cacheable"})
+        self.assertIn("module-input", objects.eligibility(dict(dep, inputs=[dict(path="/p.bmi")])))
+        with self.assertRaises(ValueError):
+            f.dependencies(dict(dep, volatileTime=True), str(self.source), object_file=Path("/a.o"), size=3)
+        old = self.live()
+        old.verify(dep)
+        self.header.write_bytes(b"generated new payload")
+        self.assertEqual(self.live().changes(dep), ["dependency-content"])
+        with self.assertRaises(ValueError):
+            old.barrier()
+
+    def test_workspace_and_external_flags(self):
+        key = "x1-0002"
+        raw = {key: dict(cwd="/old", source="/old/src/a.cpp",
+                         argv=["-I/old/support", "-I", "/old/include", "-I/old2",
+                               '-DPRINT="/old"', "-c", "/old/src/a.cpp"])}
+        mapping = objects.workspace_map(["x1="+str(self.root)], raw)
+        new = objects.relocate(raw, mapping)
+        self.assertEqual(new[key]["cwd"], str(self.root))
+        self.assertEqual(new[key]["source"], str(self.root/"src/a.cpp"))
+        self.assertEqual(new[key]["argv"], ["-I"+str(self.root/"support"), "-I", str(self.root/"include"),
+                                            "-I/old2", '-DPRINT="/old"', "-c", new[key]["source"]])
+        self.assertEqual(raw[key]["source"], "/old/src/a.cpp")
+        link = self.root.parent/"alias"
+        link.symlink_to(self.root)
+        for item in ("n2="+str(self.root), "x1=.", "x1=/", "x1="+str(link), "x1="+str(self.source)):
+            with self.assertRaises(ValueError):
+                objects.workspace_map([item], raw)
+
+    def test_macro_order_and_sdk_identity(self):
+        settings = dict(defines=["FIRST", "SECOND"], size=12)
+        sdk = dict(driver=dict(path="/sdk/bin/cxc", inode=17), sdkSha256="original")
+        self.assertFalse(objects.contexts(settings, settings, sdk, sdk))
+        changes = objects.contexts(settings, dict(settings, defines=["SECOND", "FIRST"]), sdk, sdk)
+        self.assertEqual(changes, {"arguments"})
+        self.assertEqual(objects.contexts(settings, settings, sdk, dict(sdk, sdkSha256="edited")), {"sdk"})
+        replacement = dict(sdk, driver=dict(sdk["driver"], inode=18))
+        self.assertEqual(objects.contexts(settings, settings, sdk, replacement), {"driver", "sdk"})
+
+    def test_compile_only_cli(self):
+        cp = subprocess.run([sys.executable, "-B", str(Path(cli.__file__).resolve()),
+                             "--inventory", "unused", "--compiler", "unused", "--units", "x1-0497",
+                             "--reuse-objects", "--mode", "analysis", "--directory", "unused"],
+                            capture_output=True)
+        self.assertEqual(cp.returncode, 2)
+        self.assertIn(b"only admits compile actions", cp.stderr)
+
 
 
 class Ordering(unittest.TestCase):
@@ -313,6 +379,202 @@ class Production(unittest.TestCase):
                 changed["observed"]["diagnosticsSha256"] = "0"*64
                 with self.assertRaises(ValueError):
                     cli.compare(solo["outputs"][key], changed)
+
+
+    @unittest.skipUnless(os.getenv("S40HEADER_BATCH") and os.getenv("S40HEADER_CXC") and
+                         os.getenv("S40HEADER_SCRATCH"), "use the original Linux installation")
+    def test_compile_reuse(self):
+        """Run only five production TUs. Edit private byte copies, never the original graph."""
+        root = Path(os.environ["S40HEADER_SCRATCH"]).absolute()
+        root.mkdir()
+        ws = root/"workspace"
+        ws.mkdir()
+        base = Path(os.environ["S40HEADER_BATCH"]).resolve()/"cxanalysis-2"
+        digest = os.getenv("S40HEADER_PROOF_SHA256",
+                           "5396217d522d7cd8b8fdfe8fb07691948361c2cc18f7474d0bb73dcc3aad5ea2")
+        prior = f.decode(f.blob(base/"receipt.json", expected=digest))
+        keys = ["x1-0497", "x1-0498", "x1-0499", "n2-0092", "n2-0093"]
+        self.assertEqual(prior["selection"], keys)
+        frozen = cli.selection(self.inventory, keys)
+        groups = objects.bindings(base, prior, frozen)
+        origin = Path(frozen[keys[0]]["cwd"])
+        copied = {}
+        for name, group in groups.items():
+            for key in group["outputs"]:
+                if not key.startswith("x1-"):
+                    continue
+                dep = objects.row(Path(name), group, key, frozen)
+                for item in dep["inputs"]:
+                    file = Path(item["path"])
+                    if not file.is_relative_to(origin):
+                        continue
+                    rel = file.relative_to(origin)
+                    self.assertNotIn("..", rel.parts)
+                    if rel in copied:
+                        self.assertEqual(copied[rel], item["sha256"])
+                        continue
+                    data = f.blob(file, expected=item["sha256"])
+                    target = ws/rel
+                    target.parent.mkdir(exist_ok=True, parents=True)
+                    with target.open("xb") as stream:
+                        stream.write(data)
+                    self.assertFalse(target.samefile(file))
+                    copied[rel] = item["sha256"]
+        (root/"copies.json").write_bytes(f.encode({str(k): v for k, v in copied.items()}))
+        command = [sys.executable, "-B", str(Path(cli.__file__).resolve()), "--inventory", str(self.inventory),
+                   "--compiler", os.environ["S40HEADER_CXC"], "--units", *keys, "--mode", "compile",
+                   "--workspace", "x1="+str(ws), "--allow-source-edits", "--reuse-objects"]
+        proofs = {}
+
+        def invoke(name, old=None, fresh=None, *, audit=False, failure=False):
+            args = list(command)
+            target = root/name
+            if old:
+                args += ["--previous", str(root/old/"receipt.json"), "--previous-sha256", proofs[old]]
+            args += ["--audit-only"] if audit else ["--directory", str(target)]
+            cp = subprocess.run(args, capture_output=True, timeout=900)
+            target.with_suffix(".log").write_bytes(cp.stdout)
+            target.with_suffix(".err").write_bytes(cp.stderr)
+            target.with_suffix(".argv.json").write_bytes(f.encode(args))
+            if failure:
+                self.assertNotEqual(cp.returncode, 0)
+                self.assertFalse((target/"receipt.json").exists())
+                return
+            self.assertEqual(cp.returncode, 0, cp.stderr.decode(errors="replace"))
+            summary = f.decode(cp.stdout)
+            if audit:
+                self.assertEqual((summary["status"], summary["freshActions"]), ("verified-archive", 0))
+                return
+            proofs[name] = summary["receiptSha256"]
+            result = f.decode(f.blob(target/"receipt.json", expected=proofs[name]))
+            self.assertEqual(result["work"]["freshCompiles"], len(fresh), result["reasons"])
+            self.assertEqual(result["work"]["reusedObjects"], len(keys)-len(fresh))
+            self.assertEqual(result["work"]["requested"], len(keys))
+            self.assertEqual({k for k, why in result["reasons"].items() if why}, set(fresh))
+            self.assertEqual(bool(result["work"]["driverInvocations"]), bool(fresh))
+            self.assertEqual(result["previousSha256"], proofs.get(old))
+            return result
+
+        cold = invoke("cold", fresh=keys)
+        warm = invoke("warm", "cold", [])
+        self.assertEqual(cold["artifacts"], warm["artifacts"])
+        key = keys[0]
+        source = ws/"src/cps_parse.cpp"
+        original = source.read_bytes()
+        self.assertIn(b'v.size()<=4096', original)
+        includes = b'''#include "cps.hpp"
+#if __has_include("cx_h2_override.hpp")
+#include "cx_h2_override.hpp"
+#endif
+#ifndef CX_H2_LIMIT
+#define CX_H2_LIMIT 4095
+#endif
+'''
+        source.write_bytes(original.replace(b'#include "cps.hpp"', includes, 1).replace(
+            b"v.size()<=4096", b"v.size()<=CX_H2_LIMIT", 1))
+        body = invoke("body", "warm", [key])
+        self.assertEqual(body["reasons"][key], ["source-content"])
+        self.assertIn("object", body["differences"][key])
+        with (ws/"src/cps.hpp").open("ab") as stream:
+            stream.write(b"\n#define CX_H2_LIMIT 4094\n")
+        header = invoke("header", "body", keys[:3])
+        for k in keys[:3]:
+            self.assertEqual(header["reasons"][k], ["dependency-content"])
+        self.assertIn("object", header["differences"][key])
+        (ws/"src/cx_h2_override.hpp").write_bytes(b"#undef CX_H2_LIMIT\n#define CX_H2_LIMIT 4093\n")
+        shadow = invoke("shadow", "header", [key])
+        self.assertEqual(shadow["reasons"][key], ["new-shadow"])
+        self.assertIn("object", shadow["differences"][key])
+
+        # Damage only a private newly produced diagnostic. Restore it even
+        # when the rejection check fails, so that all original bytes survive.
+        diagnostic = Path(shadow["artifacts"][key]["diagnostics"])
+        self.assertTrue(diagnostic.is_relative_to(root/"shadow"))
+        saved = diagnostic.read_bytes()
+        try:
+            diagnostic.write_bytes(saved+b" ")
+            invoke("bad-proof", "shadow", audit=True, failure=True)
+            recovered = invoke("recovered", "shadow", [key])
+            self.assertEqual(recovered["reasons"][key], ["invalid-material"])
+        finally:
+            diagnostic.write_bytes(saved)
+        mixed = invoke("mixed", "recovered", [])
+        invoke("audit", "mixed", audit=True)
+        clean = invoke("clean", fresh=keys)
+        for k in keys:
+            old, new = mixed["artifacts"][k], clean["artifacts"][k]
+            for part in ("object", "diagnostics"):
+                self.assertEqual(Path(old[part]).read_bytes(), Path(new[part]).read_bytes())
+            a, b = (f.decode(f.blob(Path(ref["dependencies"]))) for ref in (old, new))
+            self.assertEqual(a.pop("object"), old["object"])
+            self.assertEqual(b.pop("object"), new["object"])
+            self.assertEqual(a, b)
+
+
+
+    @unittest.skipUnless(os.getenv("S40HEADER_REUSE"), "use the transported object reuse run")
+    def test_compile_reuse_archive(self):
+        root = Path(os.environ["S40HEADER_REUSE"]).resolve()
+        order = [("cold", 5), ("warm", 0), ("body", 1), ("header", 3),
+                 ("shadow", 1), ("recovered", 1), ("mixed", 0), ("clean", 5)]
+        previous = None
+        archived = {}
+        for label, count in order:
+            digest = f.decode(f.blob(root/(label+".log")))["receiptSha256"]
+            report = f.decode(f.blob(root/label/"receipt.json", expected=digest))
+            archived[label] = report
+            self.assertEqual(report["previousSha256"], previous if label != "clean" else None)
+            previous = digest
+            self.assertEqual(report["work"]["freshCompiles"], count)
+            self.assertEqual(report["work"]["reusedObjects"], 5-count)
+            frozen = cli.selection(self.inventory, report["selection"])
+            actions = objects.relocate(frozen, report["settings"]["workspace"])
+            origin = Path(report["directory"])
+            groups = objects.bindings(origin, report, actions)
+            for path, group in groups.items():
+                folder = root/Path(path).relative_to(origin.parent)
+                objects.batch_proof(folder, group)
+                for key, out in group["outputs"].items():
+                    idx = group["keys"].index(key)
+                    obj = f.blob(folder/f"{idx}.o", expected=out["raw"]["object"])
+                    diag = f.decode(f.blob(folder/f"{idx}.diagnostics.json", expected=out["raw"]["diagnostics"]))
+                    dep = f.decode(f.blob(folder/f"{idx}.deps.json", expected=out["raw"]["dependencies"]))
+                    source = actions[key]["source"]
+                    obs = f.dependencies(dep, source, object_file=Path(path)/f"{idx}.o", size=len(obj))
+                    obs.update(objectSha256=f.inputs.digest(obj), diagnosticsSha256=f.diagnostics(diag, source))
+                    self.assertEqual(obs, out["observed"])
+                    self.assertFalse(objects.eligibility(dep))
+        self.assertEqual(archived["cold"]["artifacts"], archived["warm"]["artifacts"])
+        key = "x1-0497"
+        self.assertEqual(archived["body"]["reasons"][key], ["source-content"])
+        self.assertEqual(archived["shadow"]["reasons"][key], ["new-shadow"])
+        self.assertEqual(archived["recovered"]["reasons"][key], ["invalid-material"])
+        self.assertEqual([["dependency-content"]]*3, [r for r in archived["header"]["reasons"].values() if r])
+        for k, ref in archived["mixed"]["artifacts"].items():
+            for part in ("object", "diagnostics"):
+                self.assertEqual(ref["sha256"][part], archived["clean"]["artifacts"][k]["sha256"][part])
+        self.assertTrue((root/"bad-proof.err").stat().st_size)
+        self.assertEqual(f.decode(f.blob(root/"audit.log"))["freshActions"], 0)
+        for field in ("macro", "cwd", "object", "order", "phase", "status", "member"):
+            changed = copy.deepcopy(archived["mixed"])
+            group = next(iter(changed["retained"].values()))
+            if field == "macro":
+                changed["settings"]["defines"] = ["INJECTED=1"]
+            elif field == "cwd":
+                group["cwd"] = "/different"
+            elif field == "object":
+                changed["artifacts"][key]["object"] += ".new"
+            elif field == "order":
+                group["argv"].reverse()
+            elif field == "phase":
+                changed["settings"]["mode"] = "analysis"
+            elif field == "status":
+                changed["status"] = "rejected"
+            else:
+                group["outputs"].popitem()
+            with self.assertRaises(ValueError, msg=field):
+                objects.bindings(Path(changed["directory"]), changed, actions)
+
 
 
 if __name__ == "__main__":
