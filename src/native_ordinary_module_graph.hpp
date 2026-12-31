@@ -198,7 +198,9 @@ NativeOrdinaryModuleGraph native_ordinary_module_graph(const Plan& plan,const Co
             }
             const auto source=local(plan.root,relative,"Native DAG source");
             if(unit.scope.empty()&&!detail::scan_candidate(source))continue;
-            if(!native_ordinary_bootstrap(opt)||!native_ordinary_module_capability(cc.native_sdk_discovery))
+            // This capability also provides the P1689 scanner, independent
+            // of the provider and importer safety mode used after discovery.
+            if(!native_bootstrap_dag(opt)||!native_ordinary_module_capability(cc.native_sdk_discovery))
                 fail("module","selected compiler lacks ordinary module support for "+relative);
             if(source.extension()==".cppm"&&unit.scope.empty())
                 fail("module","missing module-interfaces declaration for "+relative);

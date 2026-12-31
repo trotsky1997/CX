@@ -432,8 +432,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
                 ->choices({"compile","ordinary-native"});
         if(name=="build" || name=="test")
             s->option("--bootstrap-stage",options.bootstrap_stage,
-                "S40 ordinary Native own-source build with explicit Linux ABI inputs and deferred Strict proof")
-                ->choices({"S40"});
+                "S40 ordinary Native or S40strict build with per-unit Native safety evidence")
+                ->choices({"S40","S40strict"});
         gpu_options(s);
         s->option("--compile-device", options.compile_device, "Compiler execution device (CXC native stage)")->choices({"cpu","gpu","auto"});
         if(name=="build" || name=="test")
@@ -1325,8 +1325,8 @@ int cli(cx::Strings args, bool machine, std::string& public_command,
         // real bounded safety report on every TU. No Hosted or bare fallback.
         if(options.execution_mode=="ordinary-native" && !options.offline)
             cx::fail("dag","ordinary-native requires explicit --offline");
-        // The explicit S40 path selects the ordinary freestanding SDK in
-        // compiler_for. Keep its public compiler selection for validation.
+        // Explicit bootstrap stages select the freestanding SDK in
+        // compiler_for. Keep the public compiler selection for validation.
         if(options.bootstrap_stage.empty())options.compiler="native-strict";
         if(options.command!="lock" && options.command!="sync" && options.execution_mode!="ordinary-native" &&
            options.execution_mode!="ordinary-module")options.force=true;

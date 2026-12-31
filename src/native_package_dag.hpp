@@ -19,6 +19,16 @@ inline bool native_ordinary_bootstrap(const Options& opt) {
            !opt.release && !opt.typed_facts && (opt.compile_device.empty() || opt.compile_device=="cpu") &&
            (opt.compiler.empty() || opt.compiler=="cxc");
 }
+// Strict has a different action owner, storage and promotion boundary.
+// Only the authored source selection and Linux target contract are shared.
+inline bool native_strict_bootstrap(const Options& opt) {
+    return opt.bootstrap_stage=="S40strict" && opt.execution_mode=="compile" &&
+           opt.command=="build" && opt.offline && opt.compiler=="cxc" && opt.compile_device=="cpu" &&
+           !opt.strict && !opt.verified && !opt.release && !opt.typed_facts && !opt.impact_facts;
+}
+inline bool native_bootstrap_dag(const Options& opt) {
+    return native_ordinary_bootstrap(opt) || native_strict_bootstrap(opt);
+}
 inline bool native_dag_kind_allowed(std::string_view kind,std::string_view command,bool root) {
     if(!root)return kind=="static";
     if(command=="test")return kind=="test";
@@ -68,11 +78,11 @@ inline void validate_native_dag_runner(const Json& native, const Options& opt, b
             fail("dag","unsupported ordinary Native test runner option "+key);
     (void)cx_test_target(native);
 }
-// Explicit ordinary Native only, never a transferable Strict proof.
+// Source and target shape only, never a transferable Strict proof.
 // Source packages are workspace-local; installed CPS leaves have the
 // separately validated explicit managed prefix boundary.
 inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
-    const bool bootstrap=native_ordinary_bootstrap(opt);
+    const bool bootstrap=native_bootstrap_dag(opt);
     if(!opt.offline || plan.target.id!="linux-x64" || plan.target.id!=host().id ||
        plan.roots.size()!=1 || plan.nodes.empty() ||
        (plan.nodes.size()==1 && !bootstrap && !native_sdk_headers_requested(plan) && !native_sdk_system_requested(plan) &&
@@ -91,6 +101,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
     for(const auto& id:plan.order) {
         const auto& node=plan.nodes.at(id);
         if(installed_cps(node)) {
+            if(native_strict_bootstrap(opt))fail("dag","S40strict does not accept installed CPS objects");
             if(id==selected||node.is_host||!node.registry.is_null()||!node.deps.empty()||
                !node.dev_deps.empty()||!node.tools.empty()||!node.private_deps.empty()||
                !node.cfg.contains("installedCps")||!node.cfg.at("installedCps").contains("nativeMaterial"))
@@ -133,7 +144,7 @@ inline void validate_native_package_dag(const Plan& plan,const Options& opt) {
             const auto safety=cfg.value("safety",Json::object());
             if (!safety.empty() && (id==selected || kind!="static" ||
                 safety.value("mode",string{})!="strict" || safety.value("unsafe",string{})!="categorized"))
-                fail("dag","S40 may defer only a dependency's categorized Strict proof");
+                fail("dag","only a static dependency may declare categorized Strict requirements");
         }
         for(const auto& [key,value]:n.items()) {
             if(!allowed.contains(key) && !(id==selected&&key=="sdkComponent"&&(value=="core-headers"||value=="system"||value=="network")) && !value.empty())
@@ -189,7 +200,7 @@ inline Strings native_dag_compile_arguments(const Plan& plan,const Node& node,co
     if(n.value("sdkComponent",string{})=="core-headers")native_sdk_append_core_headers(args,cc.native_sdk_discovery);
     if(n.value("sdkComponent",string{})=="system")native_sdk_append_system(args,cc.native_sdk_discovery);
     if(n.value("sdkComponent",string{})=="network")native_sdk_append_runtime(args,cc.native_sdk_discovery,"network");
-    if (native_ordinary_bootstrap(opt)) {
+    if (native_bootstrap_dag(opt)) {
         args.insert(args.end(),{"--target=linux","-ffreestanding","--sdk-component=freestanding-runtime",
             "-D__CX_NATIVE_SYSTEM_ABI__=1","-fno-strict-aliasing"});
         language_flags(args,cc,node.cfg);
